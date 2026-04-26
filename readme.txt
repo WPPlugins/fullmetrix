@@ -4,7 +4,7 @@ Tags: woocommerce, analytics, ecommerce, reporting, dashboard
 Requires at least: 6.2
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.1.0
+Stable tag: 1.2.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,6 +128,11 @@ Yes. Fullmetrix is built to handle stores from 10 orders a month to millions of 
 9. Top sellers across products, variations and categories
 
 == Changelog ==
+
+= 1.2.1 =
+* Added: Auto-add gift product to cart when a Fullmetrix gift coupon is applied
+* Added: Coupon meta `_fullmetrix_gift_product` for marking gift coupons
+* Improved: Only auto-added gift items are removed when the coupon is removed (manually-added items preserved)
 
 = 1.1.0 =
 * Added: Multi-language support (DE, ES, FR, IT, NL)

@@ -264,6 +264,21 @@ class Fullmetrix_API {
             $coupon->set_product_ids(array_map('intval', $payload['productIds']));
         }
 
+        if (isset($payload['excludeSaleItems'])) {
+            $coupon->set_exclude_sale_items((bool) $payload['excludeSaleItems']);
+        }
+
+        if (isset($payload['giftProduct']) && (bool) $payload['giftProduct']
+            && isset($payload['productIds']) && is_array($payload['productIds'])
+            && !empty($payload['productIds'])) {
+            $gift_id = (int) $payload['productIds'][0];
+            if ($gift_id > 0) {
+                $coupon->update_meta_data(Fullmetrix_Gift_Coupon::META_KEY, $gift_id);
+            }
+        } elseif (array_key_exists('giftProduct', $payload) && !$payload['giftProduct']) {
+            $coupon->delete_meta_data(Fullmetrix_Gift_Coupon::META_KEY);
+        }
+
         if (isset($payload['code'])) {
             $coupon->set_code(wc_sanitize_coupon_code($payload['code']));
         }

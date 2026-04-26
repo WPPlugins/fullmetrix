@@ -1,5 +1,5 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.1",
   "minimumRequired": "1.0.0",
-  "changelog": "Initial public release."
+  "changelog": "Auto-add gift product to cart when a Fullmetrix gift coupon is applied; only auto-added gifts are removed when the coupon is removed."
 }

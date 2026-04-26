@@ -2,12 +2,13 @@
 /**
  * Plugin Name: Fullmetrix
  * Description: Connect your WooCommerce store to Fullmetrix to sync your orders, customers, and products.
- * Version: 1.1.0
+ * Version: 1.2.1
  * Author: Fullmetrix
  * Author URI: https://fullmetrix.com
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: fullmetrix
+ * Domain Path: /languages
  * Requires at least: 6.2
  * Tested up to: 6.9
  * Requires PHP: 7.4
@@ -17,7 +18,7 @@
 
 defined('ABSPATH') || exit;
 
-define('FULLMETRIX_VERSION', '1.1.0');
+define('FULLMETRIX_VERSION', '1.2.1');
 define('FULLMETRIX_PLUGIN_FILE', __FILE__);
 define('FULLMETRIX_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('FULLMETRIX_API_BASE', get_option('fullmetrix_api_base', 'https://fullmetrix.com/api/plugin'));
@@ -49,9 +50,11 @@ if (!class_exists('Fullmetrix_Connector')) {
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-import-helper.php';
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-webhook-sender.php';
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-tracking-sender.php';
+            require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-gift-coupon.php';
         }
 
         private function init_hooks() {
+            load_plugin_textdomain('fullmetrix', false, dirname(plugin_basename(__FILE__)) . '/languages');
             add_action('before_woocommerce_init', array($this, 'declare_hpos_compatibility'));
             add_action('rest_api_init', array('Fullmetrix_API', 'register_routes'));
             add_action('admin_menu', array('Fullmetrix_Admin', 'add_menu'));
@@ -62,8 +65,8 @@ if (!class_exists('Fullmetrix_Connector')) {
             register_deactivation_hook(__FILE__, array($this, 'on_deactivation'));
 
             Fullmetrix_Webhook_Sender::init();
+            Fullmetrix_Gift_Coupon::init();
 
-            // Auto-inject tracker on frontend (tracker auto-loads widget + forms loader)
             if (self::is_configured() && !is_admin()) {
                 add_action('wp_enqueue_scripts', array($this, 'inject_tracker'), 5);
                 add_action('wp_loaded', array($this, 'maybe_rebuild_cart'));
