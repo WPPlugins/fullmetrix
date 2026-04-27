@@ -4,7 +4,7 @@ Tags: woocommerce, analytics, ecommerce, reporting, dashboard
 Requires at least: 6.2
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.2.1
+Stable tag: 1.3.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -129,6 +129,12 @@ Yes. Fullmetrix is built to handle stores from 10 orders a month to millions of 
 
 == Changelog ==
 
+= 1.3.0 =
+* Added: Native marketing consent checkbox on classic and Blocks checkout
+* Added: Consent persisted as order meta `_fullmetrix_marketing_opt_in_consent` and forwarded to Fullmetrix
+* Added: WC Blocks integration via Store API extension namespace `fullmetrix-checkout`
+* Fixed: Signed plugin config endpoint used seconds instead of milliseconds for HMAC timestamp
+
 = 1.2.1 =
 * Added: Auto-add gift product to cart when a Fullmetrix gift coupon is applied
 * Added: Coupon meta `_fullmetrix_gift_product` for marking gift coupons
@@ -185,6 +191,9 @@ All communications use HTTPS and are authenticated with HMAC-SHA256 signatures. 
 This plugin connects your WooCommerce store to the Fullmetrix service ([fullmetrix.com](https://fullmetrix.com)). See the "External services" section above for full details on data transmission. See the [Fullmetrix Privacy Policy](https://fullmetrix.com/privacy) for more details.
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+Adds a native marketing consent checkbox on the WooCommerce checkout (classic and Blocks).
 
 = 1.1.0 =
 Adds multi-language support, permalink support, and several reliability improvements.

@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Fullmetrix
  * Description: Connect your WooCommerce store to Fullmetrix to sync your orders, customers, and products.
- * Version: 1.2.1
+ * Version: 1.3.0
  * Author: Fullmetrix
  * Author URI: https://fullmetrix.com
  * License: GPL v2 or later
@@ -18,7 +18,7 @@
 
 defined('ABSPATH') || exit;
 
-define('FULLMETRIX_VERSION', '1.2.1');
+define('FULLMETRIX_VERSION', '1.3.0');
 define('FULLMETRIX_PLUGIN_FILE', __FILE__);
 define('FULLMETRIX_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('FULLMETRIX_API_BASE', get_option('fullmetrix_api_base', 'https://fullmetrix.com/api/plugin'));
@@ -51,6 +51,8 @@ if (!class_exists('Fullmetrix_Connector')) {
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-webhook-sender.php';
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-tracking-sender.php';
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-gift-coupon.php';
+            require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-checkout-consent.php';
+            require_once FULLMETRIX_PLUGIN_DIR . 'includes/blocks/init.php';
         }
 
         private function init_hooks() {
@@ -71,6 +73,7 @@ if (!class_exists('Fullmetrix_Connector')) {
                 add_action('wp_enqueue_scripts', array($this, 'inject_tracker'), 5);
                 add_action('wp_loaded', array($this, 'maybe_rebuild_cart'));
                 Fullmetrix_Tracking_Sender::init();
+                Fullmetrix_Checkout_Consent::init();
             }
 
             $this->maybe_upgrade();
@@ -138,17 +141,11 @@ if (!class_exists('Fullmetrix_Connector')) {
                 return null;
             }
 
-            $timestamp = time();
-            $payload = '';
-            $signature = hash_hmac('sha256', $timestamp . '.' . $payload, $secret);
+            $headers = Fullmetrix_Security::create_signed_headers($secret, $code, '');
+            $headers['X-Fullmetrix-Plugin-Version'] = FULLMETRIX_VERSION;
 
             $response = wp_remote_get(FULLMETRIX_API_BASE . '/config', array(
-                'headers' => array(
-                    'X-Fullmetrix-Connection-Code' => $code,
-                    'X-Fullmetrix-Signature' => $signature,
-                    'X-Fullmetrix-Timestamp' => (string) $timestamp,
-                    'X-Fullmetrix-Plugin-Version' => FULLMETRIX_VERSION,
-                ),
+                'headers' => $headers,
                 'timeout' => 5,
             ));
 

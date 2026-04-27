@@ -1,5 +1,5 @@
 {
-  "version": "1.2.1",
+  "version": "1.3.0",
   "minimumRequired": "1.0.0",
-  "changelog": "Auto-add gift product to cart when a Fullmetrix gift coupon is applied; only auto-added gifts are removed when the coupon is removed."
+  "changelog": "Native checkout marketing consent: checkbox on classic and Blocks checkout, saved as order meta and forwarded to Fullmetrix."
 }
