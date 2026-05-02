@@ -1,5 +1,5 @@
 {
-  "version": "1.4.2",
+  "version": "1.4.3",
   "minimumRequired": "1.0.0",
-  "changelog": "Gift product line is now displayed at 0 EUR directly in the cart instead of full price plus a separate discount line. Anti-cheat hardened (qty=1 enforced at priority 5, hostile 3rd party filters overridden, manually-added paid copies always keep full price, order line items persist at 0 EUR through checkout)."
+  "changelog": "Belt-and-suspenders anti-cheat: woocommerce_checkout_create_order_line_item hook forces the gift order line to quantity 1 and total 0 EUR even if the cart was tampered with server-side before checkout."
 }

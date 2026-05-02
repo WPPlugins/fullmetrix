@@ -17,6 +17,32 @@ if (!class_exists('Fullmetrix_Gift_Coupon')) {
             add_filter('woocommerce_cart_item_quantity', array(__CLASS__, 'lock_gift_quantity_input'), 10, 3);
             add_filter('woocommerce_cart_item_remove_link', array(__CLASS__, 'hide_gift_remove_link'), 10, 2);
             add_action('woocommerce_before_calculate_totals', array(__CLASS__, 'enforce_gift_quantity_one'), 5, 1);
+            add_action('woocommerce_checkout_create_order_line_item', array(__CLASS__, 'enforce_gift_on_order_line'), 10, 4);
+        }
+
+        public static function enforce_gift_on_order_line($item, $cart_item_key, $values, $order) {
+            try {
+                if (empty($values[self::CART_ITEM_FLAG])) return;
+                if (method_exists($item, 'set_quantity')) {
+                    $item->set_quantity(1);
+                }
+                if (method_exists($item, 'set_subtotal')) {
+                    $item->set_subtotal(0);
+                }
+                if (method_exists($item, 'set_total')) {
+                    $item->set_total(0);
+                }
+                if (method_exists($item, 'set_subtotal_tax')) {
+                    $item->set_subtotal_tax(0);
+                }
+                if (method_exists($item, 'set_total_tax')) {
+                    $item->set_total_tax(0);
+                }
+            } catch (\Throwable $e) {
+                if (class_exists('Fullmetrix_Logger')) {
+                    Fullmetrix_Logger::log('gift_coupon_order_line_error', $e->getMessage());
+                }
+            }
         }
 
         private static function get_gift_id_from_coupon($coupon) {

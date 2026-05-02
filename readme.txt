@@ -4,7 +4,7 @@ Tags: woocommerce, analytics, ecommerce, reporting, dashboard
 Requires at least: 6.2
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,6 +128,9 @@ Yes. Fullmetrix is built to handle stores from 10 orders a month to millions of 
 9. Top sellers across products, variations and categories
 
 == Changelog ==
+
+= 1.4.3 =
+* Added: order line item defense — woocommerce_checkout_create_order_line_item hook forces gift line to qty=1 + total=0 even if the cart was tampered with before checkout
 
 = 1.4.2 =
 * Improved: Gift product line now displays at 0 EUR directly in the cart instead of full price plus a separate discount line
