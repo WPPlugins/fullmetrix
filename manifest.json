@@ -1,5 +1,5 @@
 {
-  "version": "1.4.1",
+  "version": "1.4.2",
   "minimumRequired": "1.0.0",
-  "changelog": "Gift coupons: do not set product_ids on the WooCommerce coupon, so validation passes on an empty cart and the gift product is auto-added at apply. Discount is restricted to the flagged gift line; manually-added copies keep their full price."
+  "changelog": "Gift product line is now displayed at 0 EUR directly in the cart instead of full price plus a separate discount line. Anti-cheat hardened (qty=1 enforced at priority 5, hostile 3rd party filters overridden, manually-added paid copies always keep full price, order line items persist at 0 EUR through checkout)."
 }

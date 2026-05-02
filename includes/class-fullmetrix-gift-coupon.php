@@ -109,8 +109,12 @@ if (!class_exists('Fullmetrix_Gift_Coupon')) {
                 if (!is_object($cart) || !method_exists($cart, 'get_cart')) return;
                 foreach ($cart->get_cart() as $cart_item_key => $item) {
                     if (empty($item[self::CART_ITEM_FLAG])) continue;
-                    if (!isset($item['quantity']) || (int) $item['quantity'] === 1) continue;
-                    $cart->set_quantity($cart_item_key, 1, false);
+                    if (isset($item['quantity']) && (int) $item['quantity'] !== 1) {
+                        $cart->set_quantity($cart_item_key, 1, false);
+                    }
+                    if (isset($item['data']) && is_object($item['data']) && method_exists($item['data'], 'set_price')) {
+                        $item['data']->set_price(0);
+                    }
                 }
             } catch (\Throwable $e) {
                 if (class_exists('Fullmetrix_Logger')) {
