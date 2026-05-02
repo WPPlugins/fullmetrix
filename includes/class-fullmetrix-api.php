@@ -260,17 +260,21 @@ class Fullmetrix_API {
             $coupon->set_email_restrictions(array_map('sanitize_email', $payload['emailRestrictions']));
         }
 
-        if (isset($payload['productIds']) && is_array($payload['productIds'])) {
+        $isGiftCoupon = isset($payload['giftProduct']) && (bool) $payload['giftProduct']
+            && isset($payload['productIds']) && is_array($payload['productIds'])
+            && !empty($payload['productIds']);
+
+        if (isset($payload['productIds']) && is_array($payload['productIds']) && !$isGiftCoupon) {
             $coupon->set_product_ids(array_map('intval', $payload['productIds']));
+        } elseif ($isGiftCoupon) {
+            $coupon->set_product_ids(array());
         }
 
         if (isset($payload['excludeSaleItems'])) {
             $coupon->set_exclude_sale_items((bool) $payload['excludeSaleItems']);
         }
 
-        if (isset($payload['giftProduct']) && (bool) $payload['giftProduct']
-            && isset($payload['productIds']) && is_array($payload['productIds'])
-            && !empty($payload['productIds'])) {
+        if ($isGiftCoupon) {
             $gift_id = (int) $payload['productIds'][0];
             if ($gift_id > 0) {
                 $coupon->update_meta_data(Fullmetrix_Gift_Coupon::META_KEY, $gift_id);

@@ -1,5 +1,5 @@
 {
-  "version": "1.4.0",
+  "version": "1.4.1",
   "minimumRequired": "1.0.0",
-  "changelog": "Gift coupons: auto-add the gift product to the cart on coupon apply (validation no longer rejects an empty cart). Anti-cheat: gift line is locked to qty 1, only the flagged line receives the 100% discount, manually-added copies keep their full price."
+  "changelog": "Gift coupons: do not set product_ids on the WooCommerce coupon, so validation passes on an empty cart and the gift product is auto-added at apply. Discount is restricted to the flagged gift line; manually-added copies keep their full price."
 }

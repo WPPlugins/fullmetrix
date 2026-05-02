@@ -4,7 +4,7 @@ Tags: woocommerce, analytics, ecommerce, reporting, dashboard
 Requires at least: 6.2
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.4.0
+Stable tag: 1.4.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,6 +128,10 @@ Yes. Fullmetrix is built to handle stores from 10 orders a month to millions of 
 9. Top sellers across products, variations and categories
 
 == Changelog ==
+
+= 1.4.1 =
+* Fixed: Gift coupons no longer set product_ids, so WooCommerce validation passes on an empty cart and the gift product is auto-added on apply
+* Improved: only the flagged gift line receives the 100% discount, regardless of other items in the cart
 
 = 1.4.0 =
 * Fixed: Gift coupon now auto-adds the offered product to the cart on apply, instead of failing validation when the cart is empty
