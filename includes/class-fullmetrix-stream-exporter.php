@@ -445,9 +445,61 @@ class Fullmetrix_Stream_Exporter {
             'category_ids' => $product->get_category_ids(),
             'parent_id' => $product->get_parent_id() ?: null,
             'image_url' => $image_url,
+            'brand' => $this->extract_product_brand($product),
             'date_created' => $product->get_date_created() ? $product->get_date_created()->format('c') : null,
             'date_modified' => $product->get_date_modified() ? $product->get_date_modified()->format('c') : null,
         );
+    }
+
+    private function extract_product_brand($product) {
+        if (!$product) {
+            return null;
+        }
+
+        $product_id = $product->get_id();
+        if (!$product_id) {
+            return null;
+        }
+
+        $lookup_id = $product_id;
+        if ($product->get_parent_id()) {
+            $lookup_id = $product->get_parent_id();
+        }
+
+        $taxonomies = array('product_brand', 'pwb-brand', 'yith_product_brand');
+        foreach ($taxonomies as $taxonomy) {
+            if (!taxonomy_exists($taxonomy)) {
+                continue;
+            }
+            $terms = get_the_terms($lookup_id, $taxonomy);
+            if (is_wp_error($terms) || empty($terms) || !is_array($terms)) {
+                continue;
+            }
+            foreach ($terms as $term) {
+                if (isset($term->name) && $term->name !== '') {
+                    return (string) $term->name;
+                }
+            }
+        }
+
+        $meta_keys = array('_brand', 'pa_marque', 'brand', 'marque');
+        foreach ($meta_keys as $key) {
+            $value = get_post_meta($lookup_id, $key, true);
+            if (is_string($value) && $value !== '') {
+                return $value;
+            }
+        }
+
+        if (method_exists($product, 'get_attribute')) {
+            foreach (array('brand', 'marque', 'pa_brand', 'pa_marque') as $attr) {
+                $value = $product->get_attribute($attr);
+                if (is_string($value) && $value !== '') {
+                    return $value;
+                }
+            }
+        }
+
+        return null;
     }
 
     private function format_category_compact($term) {

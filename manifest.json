@@ -1,5 +1,5 @@
 {
-  "version": "1.4.3",
+  "version": "1.5.0",
   "minimumRequired": "1.0.0",
-  "changelog": "Belt-and-suspenders anti-cheat: woocommerce_checkout_create_order_line_item hook forces the gift order line to quantity 1 and total 0 EUR even if the cart was tampered with server-side before checkout."
+  "changelog": "Brand sync: products now export their brand from the native product_brand taxonomy (WC 9.4+), Perfect Brands (pwb-brand), YITH brands, plus fallback to _brand and pa_marque meta and brand/marque attributes. Variations inherit the parent brand."
 }

@@ -1363,10 +1363,19 @@ class Fullmetrix_Fast_Stream_Exporter {
             }
 
             $product_ids = wp_list_pluck($rows, 'ID');
+            $parent_ids_for_brand = array();
+            foreach ($rows as $row_for_parent) {
+                if ((int) $row_for_parent->post_parent > 0) {
+                    $parent_ids_for_brand[] = (int) $row_for_parent->post_parent;
+                }
+            }
+            $brand_lookup_ids = array_values(array_unique(array_merge($product_ids, $parent_ids_for_brand)));
+
             $all_meta = $this->get_all_postmeta_batch($product_ids);
             $categories = $this->get_products_categories_batch($product_ids);
             $tags = $this->get_products_tags_batch($product_ids);
             $images = $this->get_products_images_batch($product_ids, $all_meta);
+            $brands = $this->get_products_brands_batch($brand_lookup_ids);
 
             foreach ($rows as $row) {
                 $product_id = (int) $row->ID;
@@ -1394,6 +1403,19 @@ class Fullmetrix_Fast_Stream_Exporter {
                 foreach ($meta as $key => $value) {
                     if (!in_array($key, $known_keys, true)) {
                         $meta_data[] = array('key' => $key, 'value' => $value);
+                    }
+                }
+
+                $brand = $brands[$product_id] ?? null;
+                if (!$brand && $parent_id > 0) {
+                    $brand = $brands[$parent_id] ?? null;
+                }
+                if (!$brand) {
+                    foreach (array('_brand', 'pa_marque', 'brand', 'marque') as $brand_key) {
+                        if (!empty($meta[$brand_key]) && is_string($meta[$brand_key])) {
+                            $brand = $meta[$brand_key];
+                            break;
+                        }
                     }
                 }
 
@@ -1426,6 +1448,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'parent_id' => $parent_id ?: null,
                         'image_url' => $image_url,
                         'images' => $gallery,
+                        'brand' => $brand,
                         'date_created' => self::to_iso($row->post_date_gmt),
                         'date_modified' => self::to_iso($row->post_modified_gmt),
                         'meta_data' => $meta_data,
@@ -1473,6 +1496,43 @@ class Fullmetrix_Fast_Stream_Exporter {
         }
 
         return $grouped;
+    }
+
+    private function get_products_brands_batch($product_ids) {
+        if (empty($product_ids)) {
+            return array();
+        }
+
+        $placeholders = implode(',', array_fill(0, count($product_ids), '%d'));
+        // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQL.NotPrepared
+        $query = $this->wpdb->prepare(
+            "SELECT tr.object_id, t.name, tt.taxonomy
+             FROM %i tr
+             JOIN %i tt ON tr.term_taxonomy_id = tt.term_taxonomy_id
+             JOIN %i t ON tt.term_id = t.term_id
+             WHERE tr.object_id IN (" . $placeholders . ")
+               AND tt.taxonomy IN ('product_brand', 'pwb-brand', 'yith_product_brand')
+             ORDER BY tr.object_id",
+            array_merge(array($this->wpdb->term_relationships, $this->wpdb->term_taxonomy, $this->wpdb->terms), $product_ids)
+        );
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+        $rows = $this->wpdb->get_results($query);
+        $brands = array();
+
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                $obj_id = (int) $row->object_id;
+                if (isset($brands[$obj_id])) {
+                    continue;
+                }
+                if (isset($row->name) && $row->name !== '') {
+                    $brands[$obj_id] = (string) $row->name;
+                }
+            }
+        }
+
+        return $brands;
     }
 
     private function get_products_tags_batch($product_ids) {
@@ -2667,6 +2727,21 @@ class Fullmetrix_Fast_Stream_Exporter {
             $parent_images = $this->get_products_images_batch(array($parent_id), $this->get_all_postmeta_batch(array($parent_id)));
             $image_url = $parent_images[$parent_id]['thumbnail'] ?? null;
         }
+
+        $brand_lookup_ids = $parent_id > 0 ? array($product_id, $parent_id) : array($product_id);
+        $brands = $this->get_products_brands_batch($brand_lookup_ids);
+        $brand = $brands[$product_id] ?? null;
+        if (!$brand && $parent_id > 0) {
+            $brand = $brands[$parent_id] ?? null;
+        }
+        if (!$brand) {
+            foreach (array('_brand', 'pa_marque', 'brand', 'marque') as $brand_key) {
+                if (!empty($meta[$brand_key]) && is_string($meta[$brand_key])) {
+                    $brand = $meta[$brand_key];
+                    break;
+                }
+            }
+        }
         $gallery = $images[$product_id]['gallery'] ?? array();
 
         $known_keys = array(
@@ -2710,6 +2785,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             'parent_id' => $parent_id ?: null,
             'image_url' => $image_url,
             'images' => $gallery,
+            'brand' => $brand,
             'date_created' => self::to_iso($row->post_date_gmt),
             'date_modified' => self::to_iso($row->post_modified_gmt),
             'meta_data' => $meta_data,
