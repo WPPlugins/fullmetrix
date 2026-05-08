@@ -1,10 +1,10 @@
-=== Fullmetrix ===
+=== Fullmetrix – Reporting, Analytics & WhatsApp Marketing for WooCommerce ===
 Contributors: fullmetrix
-Tags: woocommerce, analytics, ecommerce, reporting, dashboard
+Tags: woocommerce, analytics, ecommerce, reporting, whatsapp
 Requires at least: 6.2
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.5.0
+Stable tag: 1.5.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,6 +128,9 @@ Yes. Fullmetrix is built to handle stores from 10 orders a month to millions of 
 9. Top sellers across products, variations and categories
 
 == Changelog ==
+
+= 1.5.1 =
+* Renamed: plugin title now reflects the full feature set (Reporting, Analytics & WhatsApp Marketing)
 
 = 1.5.0 =
 * Added: brand export from native product_brand taxonomy (WooCommerce 9.4+), Perfect Brands (pwb-brand) and YITH brands

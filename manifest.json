@@ -1,5 +1,5 @@
 {
-  "version": "1.5.0",
+  "version": "1.5.1",
   "minimumRequired": "1.0.0",
-  "changelog": "Brand sync: products now export their brand from the native product_brand taxonomy (WC 9.4+), Perfect Brands (pwb-brand), YITH brands, plus fallback to _brand and pa_marque meta and brand/marque attributes. Variations inherit the parent brand."
+  "changelog": "Renamed plugin title to better reflect the full feature set: Reporting, Analytics & WhatsApp Marketing for WooCommerce."
 }
