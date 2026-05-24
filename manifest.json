@@ -1,5 +1,5 @@
 {
-  "version": "1.5.1",
+  "version": "1.6.0",
   "minimumRequired": "1.0.0",
-  "changelog": "Renamed plugin title to better reflect the full feature set: Reporting, Analytics & WhatsApp Marketing for WooCommerce."
+  "changelog": "Fixed: stream truncation on long product catalogs caused by PHP ob_gzhandler; gzip is now delegated to the web server (Apache mod_deflate / nginx) like the PrestaShop connector already does."
 }

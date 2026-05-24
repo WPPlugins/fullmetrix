@@ -147,19 +147,12 @@ class Fullmetrix_Fast_Stream_Exporter {
             ob_end_clean();
         }
 
-        $use_gzip = isset($_SERVER['HTTP_ACCEPT_ENCODING'])
-            && strpos(sanitize_text_field(wp_unslash($_SERVER['HTTP_ACCEPT_ENCODING'])), 'gzip') !== false;
-
         header('Content-Type: application/x-ndjson');
         header('X-Accel-Buffering: no');
         header('Cache-Control: no-cache');
+        // Let the web server (Apache/nginx) handle gzip via mod_deflate.
+        // Doing it in PHP with ob_gzhandler truncates the tail of long streams.
 
-        if ($use_gzip) {
-            header('Content-Encoding: gzip');
-            ob_start('ob_gzhandler');
-        }
-
-        // Get raw diagnostic data about orders in both tables
         $diagnostic = $this->get_raw_order_diagnostic();
 
         $this->send_line(array(
@@ -202,10 +195,6 @@ class Fullmetrix_Fast_Stream_Exporter {
             'counts' => $counts,
         ));
 
-        if ($use_gzip) {
-            ob_end_flush();
-        }
-
         exit;
     }
 
@@ -225,17 +214,11 @@ class Fullmetrix_Fast_Stream_Exporter {
             ob_end_clean();
         }
 
-        $use_gzip = isset($_SERVER['HTTP_ACCEPT_ENCODING'])
-            && strpos(sanitize_text_field(wp_unslash($_SERVER['HTTP_ACCEPT_ENCODING'])), 'gzip') !== false;
-
         header('Content-Type: application/x-ndjson');
         header('X-Accel-Buffering: no');
         header('Cache-Control: no-cache');
-
-        if ($use_gzip) {
-            header('Content-Encoding: gzip');
-            ob_start('ob_gzhandler');
-        }
+        // Let the web server (Apache/nginx) handle gzip via mod_deflate.
+        // Doing it in PHP with ob_gzhandler truncates the tail of long streams.
 
         $this->send_line(array(
             'type' => 'meta',
@@ -283,10 +266,6 @@ class Fullmetrix_Fast_Stream_Exporter {
             'completed_at' => gmdate('c'),
             'count' => $count,
         ));
-
-        if ($use_gzip) {
-            ob_end_flush();
-        }
 
         exit;
     }
@@ -495,6 +474,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'date_completed' => self::to_iso($row->date_completed_gmt),
                         'payment_method' => $row->payment_method ?: null,
                         'payment_method_title' => $row->payment_method_title ?: null,
+                        'created_via' => $meta['_created_via'] ?? null,
                         'customer_id' => (int) $row->customer_id,
                         'customer_ip_address' => $row->ip_address ?: null,
                         'customer_user_agent' => $row->user_agent ?: null,
