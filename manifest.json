@@ -1,5 +1,5 @@
 {
-  "version": "1.6.0",
+  "version": "1.6.1",
   "minimumRequired": "1.0.0",
-  "changelog": "Fixed: stream truncation on long product catalogs caused by PHP ob_gzhandler; gzip is now delegated to the web server (Apache mod_deflate / nginx) like the PrestaShop connector already does."
+  "changelog": "Renamed plugin title to comply with the WordPress.org plugin directory naming guidelines."
 }

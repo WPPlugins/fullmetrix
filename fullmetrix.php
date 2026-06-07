@@ -1,8 +1,8 @@
 <?php
 /**
- * Plugin Name: Fullmetrix – Reporting, Analytics & WhatsApp Marketing for WooCommerce
+ * Plugin Name: Fullmetrix Reporting, Analytics & Marketing for WooCommerce
  * Description: Connect your WooCommerce store to Fullmetrix to sync your orders, customers, and products.
- * Version: 1.6.0
+ * Version: 1.6.1
  * Author: Fullmetrix
  * Author URI: https://fullmetrix.com
  * License: GPL v2 or later
@@ -18,7 +18,7 @@
 
 defined('ABSPATH') || exit;
 
-define('FULLMETRIX_VERSION', '1.6.0');
+define('FULLMETRIX_VERSION', '1.6.1');
 define('FULLMETRIX_PLUGIN_FILE', __FILE__);
 define('FULLMETRIX_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('FULLMETRIX_API_BASE', get_option('fullmetrix_api_base', 'https://fullmetrix.com/api/plugin'));

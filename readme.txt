@@ -1,10 +1,10 @@
-=== Fullmetrix – Reporting, Analytics & WhatsApp Marketing for WooCommerce ===
+=== Fullmetrix Reporting, Analytics & Marketing for WooCommerce ===
 Contributors: fullmetrix
-Tags: woocommerce, analytics, ecommerce, reporting, whatsapp
+Tags: woocommerce, analytics, ecommerce, reporting, marketing
 Requires at least: 6.2
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.6.0
+Stable tag: 1.6.1
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -129,11 +129,14 @@ Yes. Fullmetrix is built to handle stores from 10 orders a month to millions of 
 
 == Changelog ==
 
+= 1.6.1 =
+* Renamed: plugin title updated to comply with the WordPress.org plugin directory naming guidelines
+
 = 1.6.0 =
 * Fixed: stream truncation on long product catalogs caused by PHP ob_gzhandler; gzip is now delegated to the web server (Apache mod_deflate / nginx) like the PrestaShop connector already does
 
 = 1.5.1 =
-* Renamed: plugin title now reflects the full feature set (Reporting, Analytics & WhatsApp Marketing)
+* Renamed: plugin title updated to reflect the full feature set
 
 = 1.5.0 =
 * Added: brand export from native product_brand taxonomy (WooCommerce 9.4+), Perfect Brands (pwb-brand) and YITH brands
