@@ -1186,10 +1186,12 @@ class Fullmetrix_Fast_Stream_Exporter {
 
             $user_ids = wp_list_pluck($rows, 'ID');
             $all_usermeta = $this->get_all_usermeta_batch($user_ids);
+            $all_roles = $this->get_customer_roles_batch($user_ids);
 
             foreach ($rows as $row) {
                 $uid = (int) $row->ID;
                 $m = $all_usermeta[$uid] ?? array();
+                $user_roles = $all_roles[$uid] ?? array();
 
                 // Build meta_data from non-standard keys
                 $known_keys = array(
@@ -1219,6 +1221,8 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'first_name' => $m['first_name'] ?? '',
                         'last_name' => $m['last_name'] ?? '',
                         'date_created' => self::to_iso($row->user_registered),
+                        'role' => $user_roles[0] ?? '',
+                        'roles' => $user_roles,
                         // Keep flat keys for backward compat
                         'company' => $m['billing_company'] ?? '',
                         'phone' => $m['billing_phone'] ?? '',
@@ -1257,7 +1261,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             }
 
             $last_id = (int) end($rows)->ID;
-            unset($rows, $all_usermeta);
+            unset($rows, $all_usermeta, $all_roles);
             $this->maybe_gc();
         } while (true);
 
@@ -1299,6 +1303,45 @@ class Fullmetrix_Fast_Stream_Exporter {
 
         foreach ($rows as $row) {
             $grouped[(int) $row->user_id][$row->meta_key] = $row->meta_value;
+        }
+
+        return $grouped;
+    }
+
+    private function get_customer_roles_batch($user_ids) {
+        if (empty($user_ids)) {
+            return array();
+        }
+
+        $placeholders = implode(',', array_fill(0, count($user_ids), '%d'));
+        $capabilities_key = $this->wpdb->prefix . 'capabilities';
+        // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQL.NotPrepared
+        $query = $this->wpdb->prepare(
+            "SELECT user_id, meta_value
+             FROM %i
+             WHERE user_id IN (" . $placeholders . ")
+             AND meta_key = %s",
+            array_merge(array($this->wpdb->usermeta), $user_ids, array($capabilities_key))
+        );
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+        $rows = $this->wpdb->get_results($query);
+        $grouped = array();
+
+        foreach ($rows as $row) {
+            $capabilities = maybe_unserialize($row->meta_value);
+            if (!is_array($capabilities)) {
+                continue;
+            }
+            $user_roles = array();
+            foreach ($capabilities as $role => $enabled) {
+                if ($enabled && is_string($role) && $role !== '') {
+                    $user_roles[] = $role;
+                }
+            }
+            if (!empty($user_roles)) {
+                $grouped[(int) $row->user_id] = $user_roles;
+            }
         }
 
         return $grouped;
@@ -2620,6 +2663,8 @@ class Fullmetrix_Fast_Stream_Exporter {
 
         $meta_map = $this->get_all_usermeta_batch(array($user_id));
         $m = $meta_map[$user_id] ?? array();
+        $roles_map = $this->get_customer_roles_batch(array((int) $row->ID));
+        $user_roles = $roles_map[(int) $row->ID] ?? array();
 
         $known_keys = array(
             'first_name', 'last_name',
@@ -2646,6 +2691,8 @@ class Fullmetrix_Fast_Stream_Exporter {
             'first_name' => $m['first_name'] ?? '',
             'last_name' => $m['last_name'] ?? '',
             'date_created' => self::to_iso($row->user_registered),
+            'role' => $user_roles[0] ?? '',
+            'roles' => $user_roles,
             'company' => $m['billing_company'] ?? '',
             'phone' => $m['billing_phone'] ?? '',
             'city' => $m['billing_city'] ?? '',

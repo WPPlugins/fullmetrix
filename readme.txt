@@ -4,7 +4,7 @@ Tags: woocommerce, analytics, ecommerce, reporting, marketing
 Requires at least: 6.2
 Tested up to: 6.9
 Requires PHP: 7.4
-Stable tag: 1.6.1
+Stable tag: 1.6.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -128,6 +128,10 @@ Yes. Fullmetrix is built to handle stores from 10 orders a month to millions of 
 9. Top sellers across products, variations and categories
 
 == Changelog ==
+
+= 1.6.2 =
+* Added: customer WordPress role and roles are now included in customer sync payloads, enabling role-based segmentation
+* Added: the tracking script now respects the tracker on/off toggle configured in the Fullmetrix dashboard
 
 = 1.6.1 =
 * Renamed: plugin title updated to comply with the WordPress.org plugin directory naming guidelines

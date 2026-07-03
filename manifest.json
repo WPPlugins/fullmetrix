@@ -1,5 +1,5 @@
 {
-  "version": "1.6.1",
+  "version": "1.6.2",
   "minimumRequired": "1.0.0",
-  "changelog": "Renamed plugin title to comply with the WordPress.org plugin directory naming guidelines."
+  "changelog": "Customer WordPress roles are now synced for role-based segmentation. Tracking script respects the dashboard tracker toggle."
 }
