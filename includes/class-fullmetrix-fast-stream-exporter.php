@@ -890,6 +890,8 @@ class Fullmetrix_Fast_Stream_Exporter {
                     $vid = (int) ($m['_variation_id'] ?? 0);
                     $qty = max(1, (int) ($m['_qty'] ?? 1));
                     $subtotal = (float) ($m['_line_subtotal'] ?? 0);
+                    $subtotal_tax = (float) ($m['_line_subtotal_tax'] ?? 0);
+                    $total_tax = (float) ($m['_line_tax'] ?? 0);
 
                     $sku = '';
                     if ($vid > 0 && isset($sku_map[$vid])) {
@@ -913,8 +915,12 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'variation_id' => $vid ?: null,
                         'quantity' => $qty,
                         'subtotal' => (string) round($subtotal, 2),
+                        'subtotal_tax' => (string) round($subtotal_tax, 2),
                         'total' => (string) round((float) ($m['_line_total'] ?? 0), 2),
                         'price' => (string) ($qty > 0 ? round($subtotal / $qty, 2) : 0),
+                        'display_price' => (string) ($qty > 0 ? round(($subtotal + $subtotal_tax) / $qty, wc_get_price_decimals()) : 0),
+                        'total_tax' => (string) round($total_tax, 2),
+                        'tax_rate' => (string) ($subtotal > 0 ? round(($subtotal_tax / $subtotal) * 100, 4) : 0),
                         'sku' => $sku,
                         'meta_data' => $li_meta,
                     );
@@ -1405,6 +1411,12 @@ class Fullmetrix_Fast_Stream_Exporter {
                 $meta = $all_meta[$product_id] ?? array();
                 $type = $row->post_type === 'product_variation' ? 'variation' : ($meta['_product_type'] ?? 'simple');
                 $parent_id = (int) $row->post_parent;
+                $display_prices = $this->get_display_price_values(
+                    $product_id,
+                    $meta['_price'] ?? null,
+                    $meta['_regular_price'] ?? null,
+                    $meta['_sale_price'] ?? null
+                );
 
                 $image_url = $images[$product_id]['thumbnail'] ?? null;
                 if (!$image_url && $parent_id > 0) {
@@ -1457,6 +1469,10 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'price' => $meta['_price'] ?? null,
                         'regular_price' => $meta['_regular_price'] ?? null,
                         'sale_price' => $meta['_sale_price'] ?? null,
+                        'display_price' => $display_prices['price'],
+                        'display_regular_price' => $display_prices['regular_price'],
+                        'display_sale_price' => $display_prices['sale_price'],
+                        'display_price_includes_tax' => $display_prices['includes_tax'],
                         'stock_status' => $meta['_stock_status'] ?? 'instock',
                         'stock_quantity' => isset($meta['_stock']) ? (int) $meta['_stock'] : null,
                         'manage_stock' => ($meta['_manage_stock'] ?? 'no') === 'yes',
@@ -2749,6 +2765,12 @@ class Fullmetrix_Fast_Stream_Exporter {
 
         $type = $row->post_type === 'product_variation' ? 'variation' : ($meta['_product_type'] ?? 'simple');
         $parent_id = (int) $row->post_parent;
+        $display_prices = $this->get_display_price_values(
+            $product_id,
+            $meta['_price'] ?? null,
+            $meta['_regular_price'] ?? null,
+            $meta['_sale_price'] ?? null
+        );
         $image_url = $images[$product_id]['thumbnail'] ?? null;
         if (!$image_url && $parent_id > 0) {
             $parent_images = $this->get_products_images_batch(array($parent_id), $this->get_all_postmeta_batch(array($parent_id)));
@@ -2798,6 +2820,10 @@ class Fullmetrix_Fast_Stream_Exporter {
             'price' => $meta['_price'] ?? null,
             'regular_price' => $meta['_regular_price'] ?? null,
             'sale_price' => $meta['_sale_price'] ?? null,
+            'display_price' => $display_prices['price'],
+            'display_regular_price' => $display_prices['regular_price'],
+            'display_sale_price' => $display_prices['sale_price'],
+            'display_price_includes_tax' => $display_prices['includes_tax'],
             'stock_status' => $meta['_stock_status'] ?? 'instock',
             'stock_quantity' => isset($meta['_stock']) ? (int) $meta['_stock'] : null,
             'manage_stock' => ($meta['_manage_stock'] ?? 'no') === 'yes',
@@ -2816,6 +2842,33 @@ class Fullmetrix_Fast_Stream_Exporter {
             'date_created' => self::to_iso($row->post_date_gmt),
             'date_modified' => self::to_iso($row->post_modified_gmt),
             'meta_data' => $meta_data,
+        );
+    }
+
+    private function get_display_price_values($product_id, $price, $regular_price, $sale_price) {
+        $product = function_exists('wc_get_product') ? wc_get_product($product_id) : null;
+        $includes_tax = function_exists('wc_tax_enabled')
+            && wc_tax_enabled()
+            && get_option('woocommerce_tax_display_shop', 'excl') === 'incl';
+
+        $format = function($value) use ($product) {
+            if ($value === null || $value === '') {
+                return null;
+            }
+            $amount = (float) $value;
+            if ($product && function_exists('wc_get_price_to_display')) {
+                $amount = (float) wc_get_price_to_display($product, array('qty' => 1, 'price' => $amount));
+            }
+            return function_exists('wc_format_decimal')
+                ? wc_format_decimal($amount, wc_get_price_decimals())
+                : (string) round($amount, 2);
+        };
+
+        return array(
+            'price' => $format($price),
+            'regular_price' => $format($regular_price),
+            'sale_price' => $format($sale_price),
+            'includes_tax' => $includes_tax,
         );
     }
 

@@ -1,76 +1,86 @@
 === Fullmetrix Reporting, Analytics & Marketing for WooCommerce ===
 Contributors: fullmetrix
-Tags: woocommerce, analytics, ecommerce, reporting, marketing
+Tags: woocommerce, woocommerce analytics, woocommerce reports, ecommerce analytics, customer segmentation
 Requires at least: 6.2
-Tested up to: 6.9
+Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.6.2
+Stable tag: 1.6.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
-Boost your WooCommerce sales: track conversion, recover abandoned carts and grow revenue from one marketing analytics dashboard.
+Turn WooCommerce data into actionable sales, product, customer and marketing insights with reports, segments, cohorts and LTV.
 
 == Description ==
 
-**Fullmetrix is the marketing analytics platform that helps WooCommerce store owners sell more, retain more, and grow faster.**
+**Fullmetrix is a WooCommerce analytics and reporting platform built to help ecommerce teams understand performance, find growth opportunities and make better marketing decisions.**
 
-You are losing sales every single day. Visitors abandon their carts. First-time buyers never come back. Top-spending customers churn without warning. And you have no idea why — because your data is scattered across Google Analytics, spreadsheets, and ten different WooCommerce reports that nobody understands.
+Connect your store and explore WooCommerce sales, orders, customers, products, subscriptions and marketing performance from one clear dashboard.
 
-Fullmetrix fixes that. One dashboard. Every metric that actually matters. Built so you can take action today and see results this week.
+Track the metrics that matter: net revenue, average order value, customer lifetime value, repeat purchases, cohort retention, product performance, refunds, subscriptions and abandoned carts.
+
+Fullmetrix is a hosted analytics service. A Fullmetrix account is required to connect your WooCommerce store.
 
 [![Fullmetrix dashboard](https://ps.w.org/fullmetrix/assets/marketing-revenue.png)](https://fullmetrix.com)
 
-= Stop guessing. Start growing. =
+= WooCommerce analytics that lead to action =
 
-**Know exactly where your revenue comes from.** See which products drive your business, which customers spend the most, which countries convert best, and which campaigns actually pay for themselves. No more decisions based on gut feeling.
+Go beyond standard WooCommerce reports and generic web analytics. Fullmetrix transforms your store data into ecommerce insights you can use to improve acquisition, retention, merchandising and profitability.
 
-**Recover the sales you are losing right now.** Every abandoned cart is money walking out the door. Fullmetrix detects them in real time and helps you bring those shoppers back before they buy from a competitor.
+* Monitor gross and net revenue, orders, refunds and average order value
+* Analyze customers, products, variations, categories and countries
+* Track customer lifetime value, repeat purchase rate and retention
+* Compare cohorts to understand how customer behavior changes over time
+* Explore subscription revenue, active subscriptions and recurring customers
+* Follow abandoned carts and customer activity in real time
+* Create reusable customer, order and product segments
+* Consolidate multiple ecommerce stores in one reporting workspace
 
-**Turn one-time buyers into loyal customers.** Track customer lifetime value, see who is about to churn, and build the segments you need to talk to each group with the right message at the right time.
+If you are looking for an alternative to Metorik, Triple Whale, Putler or other ecommerce analytics platforms, Fullmetrix brings reporting, customer intelligence and marketing activation together in one workspace.
 
-= Built for store owners who want to scale =
+= Understand your customers =
 
 [![Cohort retention analysis](https://ps.w.org/fullmetrix/assets/marketing-cohorts.png)](https://fullmetrix.com)
 
-**Cohort analysis that actually makes sense.** Stop wondering if your store is getting better. See month after month exactly how many customers come back, when they come back, and how much they spend. Spot what is working. Double down on it.
+Identify your most valuable customers, first-time buyers, repeat purchasers, inactive customers and customers at risk of churn.
 
-**Customer insights that drive decisions.** Who is your best customer? What did they buy first? What made them come back? Fullmetrix answers all of it without you having to write a single SQL query.
+Use ecommerce segmentation to create audiences based on purchasing behavior, order history, products, location, customer value and other WooCommerce data.
 
 [![Customer analytics](https://ps.w.org/fullmetrix/assets/marketing-customers.png)](https://fullmetrix.com)
 
-**Audience segmentation in one click.** Build powerful segments — VIP buyers, abandoned carts, sleeping customers, first-time visitors — and use them to launch campaigns that convert. Sync them straight to Meta Ads, Google Ads and TikTok Ads to slash your acquisition costs.
+Build segments for VIP and high-LTV customers, first-time and repeat buyers, abandoned carts, inactive customers, subscription customers and product-based audiences.
 
 [![Audience segmentation](https://ps.w.org/fullmetrix/assets/marketing-segments.png)](https://fullmetrix.com)
 
-= Every metric that matters, beautifully visualized =
+= Measure retention with LTV and cohort analysis =
 
 [![Orders dashboard](https://ps.w.org/fullmetrix/assets/marketing-orders.png)](https://fullmetrix.com)
 
-* **Revenue intelligence** — Net revenue, gross revenue, refunds, average order value, by day, by week, by month, by country, by customer type
-* **Conversion tracking** — Where visitors come from, what they look at, what they add to cart, what they buy, what they abandon
-* **Top sellers** — Your bestselling products, variations and categories ranked at a glance
-* **Customer lifetime value** — Spot your VIPs, predict churn, increase repeat purchases
-* **Cohort retention** — Track how each new customer cohort performs over time
-* **Real-time visitor activity** — See what is happening on your store right now
-* **Smart segments** — Build audiences for ads, email and SMS in seconds
+Revenue alone does not tell you whether your store is building lasting growth. Fullmetrix helps you measure customer lifetime value, repeat purchases and cohort retention.
+
+Compare customer groups by acquisition period and see when they return, how often they order and how much revenue they generate over time.
 
 [![Top sellers](https://ps.w.org/fullmetrix/assets/marketing-top-sellers.png)](https://fullmetrix.com)
 
-= Why store owners switch to Fullmetrix =
+= Analyze products and merchandising =
 
-* **One dashboard instead of ten tools** — Stop paying for 5 SaaS tools that do half the job
-* **Numbers you can trust** — Built on your real WooCommerce data, not sampled estimates
-* **Marketing-ready** — Every insight is built around the question "how do I sell more?"
-* **No setup headaches** — Install the plugin, enter your code, and you are done
-* **Made for WooCommerce** — Not a generic tool retrofitted to WooCommerce, built for it from day one
+Discover which products, variations and categories generate the most sales. Explore product performance, customer purchase patterns, frequently bought-together products, sales by country and historical pricing data.
+
+= Connect analytics with marketing =
+
+Turn ecommerce insights into marketing audiences. Create customer segments and use them across acquisition and retention workflows, including audience activation for Meta Ads, Google Ads and TikTok Ads.
+
+Connect complementary data sources such as GA4, Google Search Console and advertising platforms to understand store and campaign performance from the same workspace.
+
+= Built for WooCommerce performance =
+
+Fullmetrix synchronizes store data in the background and performs reporting outside your WordPress database. The connector supports WooCommerce HPOS and WooCommerce Subscriptions.
 
 = Get started in 2 minutes =
 
-1. Create your free account on [fullmetrix.com](https://fullmetrix.com)
+1. Create your Fullmetrix account on [fullmetrix.com](https://fullmetrix.com)
 2. Install this plugin and paste your connection code
 3. Open your Fullmetrix dashboard and start growing
 
-No credit card. No setup fee. Your store data, your decisions, your growth.
 
 == Installation ==
 
@@ -107,13 +117,9 @@ Yes. Build customer segments inside Fullmetrix and sync them directly to Meta Ad
 
 Yes. Subscription revenue and recurring customers are tracked automatically alongside your one-time orders.
 
-= Is my data secure? =
+= What external service does the plugin connect to? =
 
-Yes. Your data stays between your store and Fullmetrix and is never shared with third parties. All communications are encrypted and authenticated.
-
-= Is it compatible with high-volume stores? =
-
-Yes. Fullmetrix is built to handle stores from 10 orders a month to millions of orders, with no impact on your store performance.
+The plugin connects your WooCommerce store to the Fullmetrix service at [fullmetrix.com](https://fullmetrix.com). Store data required for analytics and reporting is transmitted after a store administrator explicitly configures the connection. Review the [Fullmetrix privacy policy](https://fullmetrix.com/privacy) and [terms of service](https://fullmetrix.com/terms) before connecting your store.
 
 == Screenshots ==
 
@@ -128,6 +134,10 @@ Yes. Fullmetrix is built to handle stores from 10 orders a month to millions of 
 9. Top sellers across products, variations and categories
 
 == Changelog ==
+
+= 1.6.3 =
+* Added: displayed customer prices, regular prices and sale prices are included for products and variations
+* Added: order lines include tax-inclusive pre-coupon prices for reliable historical price reconstruction
 
 = 1.6.2 =
 * Added: customer WordPress role and roles are now included in customer sync payloads, enabling role-based segmentation

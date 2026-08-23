@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Fullmetrix Reporting, Analytics & Marketing for WooCommerce
  * Description: Connect your WooCommerce store to Fullmetrix to sync your orders, customers, and products.
- * Version: 1.6.2
+ * Version: 1.6.3
  * Author: Fullmetrix
  * Author URI: https://fullmetrix.com
  * License: GPL v2 or later
@@ -10,15 +10,15 @@
  * Text Domain: fullmetrix
  * Domain Path: /languages
  * Requires at least: 6.2
- * Tested up to: 6.9
+ * Tested up to: 7.1
  * Requires PHP: 7.4
  * WC requires at least: 5.0
- * WC tested up to: 9.6
+ * WC tested up to: 10.9
  */
 
 defined('ABSPATH') || exit;
 
-define('FULLMETRIX_VERSION', '1.6.2');
+define('FULLMETRIX_VERSION', '1.6.3');
 define('FULLMETRIX_PLUGIN_FILE', __FILE__);
 define('FULLMETRIX_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('FULLMETRIX_API_BASE', get_option('fullmetrix_api_base', 'https://fullmetrix.com/api/plugin'));

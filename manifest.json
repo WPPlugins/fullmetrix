@@ -1,5 +1,5 @@
 {
-  "version": "1.6.2",
+  "version": "1.6.3",
   "minimumRequired": "1.0.0",
-  "changelog": "Customer WordPress roles are now synced for role-based segmentation. Tracking script respects the dashboard tracker toggle."
+  "changelog": "Adds displayed tax-inclusive prices for products, variations and order lines to support accurate price history."
 }

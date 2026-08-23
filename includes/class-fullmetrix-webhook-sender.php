@@ -41,6 +41,8 @@ class Fullmetrix_Webhook_Sender {
         // Products
         add_action('woocommerce_update_product', array(__CLASS__, 'on_product'), 10, 1);
         add_action('woocommerce_new_product', array(__CLASS__, 'on_product'), 10, 1);
+        add_action('woocommerce_update_product_variation', array(__CLASS__, 'on_product'), 10, 1);
+        add_action('woocommerce_new_product_variation', array(__CLASS__, 'on_product'), 10, 1);
 
         // Coupons
         add_action('woocommerce_new_coupon', array(__CLASS__, 'on_coupon'), 10, 1);
@@ -77,6 +79,12 @@ class Fullmetrix_Webhook_Sender {
 
     public static function on_product($product_id) {
         self::enqueue('product', $product_id);
+        $product = function_exists('wc_get_product') ? wc_get_product($product_id) : null;
+        if ($product && $product->is_type('variable')) {
+            foreach ($product->get_children() as $variation_id) {
+                self::enqueue('product', $variation_id);
+            }
+        }
     }
 
     public static function on_coupon($coupon_id) {
