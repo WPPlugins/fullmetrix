@@ -67,11 +67,9 @@ class Fullmetrix_Admin {
             $message_type = 'success';
         }
 
-        $current_tab = isset($_GET['tab']) ? sanitize_text_field(wp_unslash($_GET['tab'])) : 'connection';
-
         ?>
         <div class="wrap fullmetrix-settings">
-            <h1><?php echo esc_html__('Fullmetrix', 'fullmetrix'); ?></h1>
+            <h1 class="screen-reader-text"><?php echo esc_html__('Fullmetrix', 'fullmetrix'); ?></h1>
 
             <?php if ($message): ?>
                 <div class="notice notice-<?php echo esc_attr($message_type); ?> is-dismissible">
@@ -79,77 +77,69 @@ class Fullmetrix_Admin {
                 </div>
             <?php endif; ?>
 
-            <?php if ($is_registered): ?>
-                <nav class="fullmetrix-tabs">
-                    <a href="<?php echo esc_url(admin_url('admin.php?page=fullmetrix&tab=connection')); ?>"
-                       class="fullmetrix-tab <?php echo esc_attr($current_tab === 'connection' ? 'fullmetrix-tab-active' : ''); ?>">
-                        <?php echo esc_html__('Connection', 'fullmetrix'); ?>
-                    </a>
-                </nav>
-            <?php endif; ?>
-
-            <?php
-            if (!$is_registered || $current_tab === 'connection') {
-                self::render_connection_tab($connection_code, $is_registered);
-            }
-            ?>
+            <?php self::render_connection_tab($connection_code, $is_registered); ?>
         </div>
         <?php
     }
 
     private static function render_connection_tab($connection_code, $is_registered) {
+        $steps = array(
+            __('Create your Fullmetrix account at fullmetrix.com', 'fullmetrix'),
+            __('Copy the connection code shown in your Fullmetrix dashboard', 'fullmetrix'),
+            __('Paste the code below and click Connect', 'fullmetrix'),
+        );
         ?>
         <div class="fullmetrix-card">
+            <div class="fullmetrix-brand">
+                <img class="fullmetrix-brand-logo" src="<?php echo esc_url(plugins_url('assets/logo.png', FULLMETRIX_PLUGIN_FILE)); ?>" alt="Fullmetrix" />
+                <div class="fullmetrix-brand-text">
+                    <div class="fullmetrix-brand-name">Fullmetrix</div>
+                    <p class="fullmetrix-brand-tagline"><?php echo esc_html__('E-commerce analytics and reporting', 'fullmetrix'); ?></p>
+                </div>
+                <?php if ($is_registered): ?>
+                    <span class="fullmetrix-pill fullmetrix-pill-success">
+                        <span class="fullmetrix-pill-dot"></span><?php echo esc_html__('Connected', 'fullmetrix'); ?>
+                    </span>
+                <?php endif; ?>
+            </div>
+
             <?php if ($is_registered): ?>
-                <div class="fullmetrix-status fullmetrix-status-connected">
-                    <span class="fullmetrix-status-dot"></span>
-                    <?php echo esc_html__('Connected to Fullmetrix', 'fullmetrix'); ?>
-                </div>
-
-                <p class="fullmetrix-info">
-                    <?php echo esc_html__('Your store is connected and ready to sync orders with Fullmetrix.', 'fullmetrix'); ?>
-                </p>
-
-                <div class="fullmetrix-code-display">
-                    <label><?php echo esc_html__('Connection code', 'fullmetrix'); ?></label>
-                    <code><?php echo esc_html($connection_code); ?></code>
-                </div>
-
-                <form method="post" class="fullmetrix-disconnect-form">
+                <label class="fullmetrix-label" for="fullmetrix_connection_code">
+                    <?php echo esc_html__('Connection code', 'fullmetrix'); ?>
+                </label>
+                <form method="post" class="fullmetrix-row">
                     <?php wp_nonce_field('fullmetrix_disconnect_action'); ?>
-                    <button type="submit" name="fullmetrix_disconnect" class="button button-secondary">
+                    <input type="text" id="fullmetrix_connection_code" class="fullmetrix-code-input" value="<?php echo esc_attr($connection_code); ?>" readonly />
+                    <button type="submit" name="fullmetrix_disconnect" class="fullmetrix-btn fullmetrix-btn-secondary">
                         <?php echo esc_html__('Disconnect', 'fullmetrix'); ?>
                     </button>
                 </form>
 
             <?php else: ?>
-                <div class="fullmetrix-status fullmetrix-status-disconnected">
-                    <span class="fullmetrix-status-dot"></span>
-                    <?php echo esc_html__('Not connected', 'fullmetrix'); ?>
-                </div>
+                <ol class="fullmetrix-steps">
+                    <?php foreach ($steps as $index => $step): ?>
+                        <li>
+                            <span class="fullmetrix-step-number"><?php echo esc_html(number_format_i18n($index + 1)); ?></span>
+                            <span class="fullmetrix-step-text"><?php echo esc_html($step); ?></span>
+                        </li>
+                    <?php endforeach; ?>
+                </ol>
 
-                <p class="fullmetrix-info">
-                    <?php echo esc_html__('Enter the connection code provided by Fullmetrix to connect your store.', 'fullmetrix'); ?>
-                </p>
-
-                <form method="post" class="fullmetrix-connect-form">
+                <label class="fullmetrix-label" for="fullmetrix_connection_code">
+                    <?php echo esc_html__('Connection code', 'fullmetrix'); ?>
+                </label>
+                <form method="post" class="fullmetrix-row">
                     <?php wp_nonce_field('fullmetrix_save_code_action'); ?>
-
-                    <div class="fullmetrix-field">
-                        <label for="fullmetrix_connection_code">
-                            <?php echo esc_html__('Connection code', 'fullmetrix'); ?>
-                        </label>
-                        <input
-                            type="text"
-                            id="fullmetrix_connection_code"
-                            name="fullmetrix_connection_code"
-                            value="<?php echo esc_attr($connection_code); ?>"
-                            placeholder="FMTX-XXXX-XXXX-XXXX"
-                            class="regular-text fullmetrix-code-input"
-                        />
-                    </div>
-
-                    <button type="submit" name="fullmetrix_save_code" class="button button-primary">
+                    <input
+                        type="text"
+                        id="fullmetrix_connection_code"
+                        name="fullmetrix_connection_code"
+                        value="<?php echo esc_attr($connection_code); ?>"
+                        placeholder="FMTX-XXXX-XXXX-XXXX"
+                        class="fullmetrix-code-input"
+                        required
+                    />
+                    <button type="submit" name="fullmetrix_save_code" class="fullmetrix-btn fullmetrix-btn-primary">
                         <?php echo esc_html__('Connect', 'fullmetrix'); ?>
                     </button>
                 </form>
@@ -160,66 +150,27 @@ class Fullmetrix_Admin {
             <?php
             $sync_in_progress = get_transient('fullmetrix_sync_in_progress');
             $last_sync = get_option('fullmetrix_last_sync', null);
-            $export_count = (int) get_option('fullmetrix_export_count', 0);
             ?>
-            <div class="fullmetrix-card fullmetrix-sync-card">
-                <h3><?php echo esc_html__('Sync activity', 'fullmetrix'); ?></h3>
+            <div class="fullmetrix-card">
+                <h2 class="fullmetrix-card-title"><?php echo esc_html__('Sync activity', 'fullmetrix'); ?></h2>
 
                 <?php if ($sync_in_progress): ?>
-                    <div class="fullmetrix-sync-status fullmetrix-sync-active">
-                        <span class="fullmetrix-sync-pulse"></span>
-                        <span>
-                            <?php
-                            $started = isset($sync_in_progress['started_at']) ? (int) $sync_in_progress['started_at'] : time();
-                            $elapsed = time() - $started;
-                            $type_label = '';
-                            if (isset($sync_in_progress['type'])) {
-                                $type_label = $sync_in_progress['type'] === 'bulk' ? ' (full export)' : '';
-                            }
-                            echo esc_html(sprintf(
-                                /* translators: %1$s: sync type label, %2$s: elapsed duration */
-                                __('Sync in progress%1$s... (%2$s)', 'fullmetrix'),
-                                $type_label,
-                                self::format_duration($elapsed)
-                            ));
-                            ?>
-                        </span>
-                    </div>
-                    <p class="fullmetrix-sync-hint">
-                        <?php echo esc_html__('Fullmetrix is fetching your store data. This page refreshes automatically.', 'fullmetrix'); ?>
-                    </p>
+                    <span class="fullmetrix-pill fullmetrix-pill-active">
+                        <span class="fullmetrix-pill-dot"></span><?php echo esc_html__('Sync in progress', 'fullmetrix'); ?>
+                    </span>
 
                 <?php elseif ($last_sync && isset($last_sync['completed_at'])): ?>
-                    <div class="fullmetrix-sync-status fullmetrix-sync-done">
-                        <span class="dashicons dashicons-yes-alt"></span>
-                        <span>
-                            <?php
-                            echo esc_html(sprintf(
-                                /* translators: %s: time ago string */
-                                __('Last sync: %s', 'fullmetrix'),
-                                self::format_time_ago($last_sync['completed_at'])
-                            )); ?>
-                        </span>
-                    </div>
-
-                    <?php if (!empty($last_sync['type'])): ?>
-                        <p class="fullmetrix-sync-type">
-                            <?php
-                            echo esc_html(sprintf(
-                                /* translators: %s: sync mode name */
-                                __('Mode: %s', 'fullmetrix'),
-                                $last_sync['type'] === 'bulk' ? 'Full export' : 'Paginated export'
-                            )); ?>
-                        </p>
-                    <?php endif; ?>
+                    <span class="fullmetrix-pill fullmetrix-pill-success">
+                        <span class="fullmetrix-pill-dot"></span><?php echo esc_html__('Sync complete', 'fullmetrix'); ?>
+                    </span>
 
                     <?php if (!empty($last_sync['entities']) && is_array($last_sync['entities'])): ?>
-                        <div class="fullmetrix-sync-entities">
+                        <div class="fullmetrix-tiles">
                             <?php foreach ($last_sync['entities'] as $entity_label => $count): ?>
                                 <?php if ($count > 0): ?>
-                                    <div class="fullmetrix-sync-entity">
-                                        <span class="fullmetrix-sync-entity-count"><?php echo esc_html(number_format_i18n($count)); ?></span>
-                                        <span class="fullmetrix-sync-entity-label"><?php echo esc_html($entity_label); ?></span>
+                                    <div class="fullmetrix-tile">
+                                        <span class="fullmetrix-tile-count"><?php echo esc_html(number_format_i18n($count)); ?></span>
+                                        <span class="fullmetrix-tile-label"><?php echo esc_html($entity_label); ?></span>
                                     </div>
                                 <?php endif; ?>
                             <?php endforeach; ?>
@@ -227,24 +178,9 @@ class Fullmetrix_Admin {
                     <?php endif; ?>
 
                 <?php else: ?>
-                    <div class="fullmetrix-sync-status fullmetrix-sync-waiting">
-                        <span class="dashicons dashicons-clock"></span>
-                        <span><?php echo esc_html__('Waiting for first sync', 'fullmetrix'); ?></span>
-                    </div>
-                    <p class="fullmetrix-sync-hint">
-                        <?php echo esc_html__('Start a sync from your Fullmetrix dashboard.', 'fullmetrix'); ?>
-                    </p>
-                <?php endif; ?>
-
-                <?php if ($export_count > 0): ?>
-                    <div class="fullmetrix-sync-meta">
-                        <?php
-                        echo esc_html(sprintf(
-                            /* translators: %s: number of export requests */
-                            __('%s export requests processed in total', 'fullmetrix'),
-                            number_format_i18n($export_count)
-                        )); ?>
-                    </div>
+                    <span class="fullmetrix-pill fullmetrix-pill-waiting">
+                        <span class="fullmetrix-pill-dot"></span><?php echo esc_html__('Waiting for sync', 'fullmetrix'); ?>
+                    </span>
                 <?php endif; ?>
             </div>
         <?php endif; ?>
@@ -254,45 +190,5 @@ class Fullmetrix_Admin {
 
     private static function validate_code_format($code) {
         return preg_match('/^FMTX-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/', $code);
-    }
-
-    private static function format_time_ago($timestamp) {
-        $diff = time() - (int) $timestamp;
-
-        if ($diff < 60) {
-            return __('just now', 'fullmetrix');
-        }
-        if ($diff < 3600) {
-            $mins = (int) floor($diff / 60);
-            /* translators: %d: number of minutes */
-            return sprintf(__('%d min ago', 'fullmetrix'), $mins);
-        }
-        if ($diff < 86400) {
-            $hours = (int) floor($diff / 3600);
-            /* translators: %d: number of hours */
-            return sprintf(__('%d h ago', 'fullmetrix'), $hours);
-        }
-
-        return date_i18n(get_option('date_format') . ' ' . get_option('time_format'), $timestamp);
-    }
-
-    private static function format_duration($seconds) {
-        $seconds = (int) $seconds;
-
-        if ($seconds < 60) {
-            /* translators: %d: number of seconds */
-            return sprintf(__('%d sec', 'fullmetrix'), $seconds);
-        }
-        if ($seconds < 3600) {
-            $mins = (int) floor($seconds / 60);
-            $secs = $seconds % 60;
-            /* translators: %1$d: minutes, %2$d: seconds */
-            return sprintf(__('%1$d min %2$d sec', 'fullmetrix'), $mins, $secs);
-        }
-
-        $hours = (int) floor($seconds / 3600);
-        $mins = (int) floor(($seconds % 3600) / 60);
-        /* translators: %1$d: hours, %2$d: minutes */
-        return sprintf(__('%1$d h %2$d min', 'fullmetrix'), $hours, $mins);
     }
 }

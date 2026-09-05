@@ -184,3 +184,27 @@ msgstr "Erreur inconnue"
 #: includes/class-fullmetrix-api.php:742
 msgid "Registration failed: %s"
 msgstr "Échec de l’enregistrement : %s"
+
+msgid "Sync in progress"
+msgstr "Synchronisation en cours"
+
+msgid "Sync complete"
+msgstr "Synchronisation terminée"
+
+msgid "Waiting for sync"
+msgstr "En attente de synchronisation"
+
+msgid "E-commerce analytics and reporting"
+msgstr "Analyse et reporting e-commerce"
+
+msgid "Connected"
+msgstr "Connecté"
+
+msgid "Create your Fullmetrix account at fullmetrix.com"
+msgstr "Créez votre compte Fullmetrix sur fullmetrix.com"
+
+msgid "Copy the connection code shown in your Fullmetrix dashboard"
+msgstr "Copiez le code de connexion affiché dans votre tableau de bord Fullmetrix"
+
+msgid "Paste the code below and click Connect"
+msgstr "Collez le code ci-dessous et cliquez sur Connecter"

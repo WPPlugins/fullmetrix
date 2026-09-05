@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Fullmetrix Reporting, Analytics & Marketing for WooCommerce
  * Description: Connect your WooCommerce store to Fullmetrix to sync your orders, customers, and products.
- * Version: 1.6.3
+ * Version: 1.7.0
  * Author: Fullmetrix
  * Author URI: https://fullmetrix.com
  * License: GPL v2 or later
@@ -18,7 +18,7 @@
 
 defined('ABSPATH') || exit;
 
-define('FULLMETRIX_VERSION', '1.6.3');
+define('FULLMETRIX_VERSION', '1.7.0');
 define('FULLMETRIX_PLUGIN_FILE', __FILE__);
 define('FULLMETRIX_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('FULLMETRIX_API_BASE', get_option('fullmetrix_api_base', 'https://fullmetrix.com/api/plugin'));
@@ -56,7 +56,9 @@ if (!class_exists('Fullmetrix_Connector')) {
         }
 
         private function init_hooks() {
-            load_plugin_textdomain('fullmetrix', false, dirname(plugin_basename(__FILE__)) . '/languages');
+            // Pas de load_plugin_textdomain: depuis WordPress 4.6 les
+            // traductions sont chargees automatiquement, y compris celles
+            // livrees dans le dossier languages du plugin.
             add_action('before_woocommerce_init', array($this, 'declare_hpos_compatibility'));
             add_action('rest_api_init', array('Fullmetrix_API', 'register_routes'));
             add_action('admin_menu', array('Fullmetrix_Admin', 'add_menu'));
@@ -235,7 +237,7 @@ if (!class_exists('Fullmetrix_Connector')) {
                     try {
                         WC()->cart->add_to_cart($product_id, $quantity, $variation_id);
                     } catch (\Exception $e) {
-                        // Product may have issues — skip silently
+                        // Product may have issues, skip silently
                     }
                 }
             }

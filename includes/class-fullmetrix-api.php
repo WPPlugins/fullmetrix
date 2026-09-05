@@ -721,9 +721,16 @@ class Fullmetrix_API {
             return __('Connection code missing', 'fullmetrix');
         }
 
+        $store_canonical_id = get_option('fullmetrix_store_canonical_id', '');
+        if (empty($store_canonical_id)) {
+            $store_canonical_id = wp_generate_uuid4();
+            update_option('fullmetrix_store_canonical_id', $store_canonical_id, false);
+        }
+
         $data = array(
             'connectionCode' => $code,
             'siteUrl' => home_url(),
+            'storeCanonicalId' => $store_canonical_id,
             'pluginVersion' => FULLMETRIX_VERSION,
             'platform' => 'woocommerce',
             'storeSettings' => self::get_store_settings(),

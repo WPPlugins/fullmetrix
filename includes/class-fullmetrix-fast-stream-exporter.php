@@ -6,6 +6,7 @@ defined('ABSPATH') || exit;
 class Fullmetrix_Fast_Stream_Exporter {
 
     private $wpdb;
+    private $related_tables_cache = array();
     private $has_hpos;
     private $hpos_detection_info = array();
     private $per_page = 1000;
@@ -409,10 +410,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             $rows = $this->wpdb->get_results(
                 $this->wpdb->prepare(
                     "SELECT
-                        o.id, o.status, o.currency, o.total_amount, o.tax_amount,
-                        o.date_created_gmt, o.date_updated_gmt, o.customer_id,
-                        o.payment_method, o.payment_method_title, o.ip_address, o.user_agent,
-                        o.transaction_id, o.customer_note, o.parent_order_id,
+                        o.*,
                         op.discount_total_amount, op.shipping_total_amount,
                         op.date_paid_gmt, op.date_completed_gmt, op.prices_include_tax,
                         ba.first_name as billing_first_name, ba.last_name as billing_last_name,
@@ -451,11 +449,15 @@ class Fullmetrix_Fast_Stream_Exporter {
             $order_ids = wp_list_pluck($rows, 'id');
             $all_items = $this->get_order_items_batch($order_ids);
             $all_meta = $this->get_order_meta_batch_hpos($order_ids);
+            $all_extra = $this->order_extra_meta_batch($order_ids);
 
             foreach ($rows as $row) {
                 $order_id = (int) $row->id;
                 $items = $all_items[$order_id] ?? array();
-                $meta = $all_meta[$order_id] ?? array();
+                $meta = array_merge(
+                    $all_meta[$order_id] ?? array(),
+                    $all_extra[$order_id] ?? array()
+                );
 
                 $this->send_line(array(
                     'type' => 'order',
@@ -619,12 +621,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                 $meta = $all_postmeta[$order_id] ?? array();
                 $items = $all_items[$order_id] ?? array();
 
-                $meta_data = array();
-                foreach ($meta as $key => $value) {
-                    if (!in_array($key, $known_keys, true)) {
-                        $meta_data[] = array('key' => $key, 'value' => $value);
-                    }
-                }
+                $meta_data = self::meta_pairs($meta, $known_keys);
 
                 $this->send_line(array(
                     'type' => 'order',
@@ -733,21 +730,421 @@ class Fullmetrix_Fast_Stream_Exporter {
         $grouped = array();
 
         foreach ($rows as $row) {
-            if (strlen($row->meta_value) > 1000) {
-                $key = $row->meta_key;
-                $dominated = false;
-                foreach (self::$skip_meta_prefixes as $prefix) {
-                    if (strpos($key, $prefix) === 0) {
-                        $dominated = true;
-                        break;
-                    }
-                }
-                if ($dominated) continue;
+            if (!self::keep_meta($row->meta_key, $row->meta_value) || self::is_sensitive_key($row->meta_key)) {
+                continue;
             }
             $grouped[(int) $row->post_id][$row->meta_key] = $row->meta_value;
         }
 
         return $grouped;
+    }
+
+    /**
+     * Anything a shop or a plugin stores on its own keys reaches the platform.
+     * Only bulky values from known-noisy plugins are dropped. No size cap here:
+     * this map also feeds real fields, some of them serialized arrays that
+     * would not survive being shortened.
+     */
+    private static function keep_meta($key, $value) {
+        if (strlen((string) $value) <= 1000) {
+            return true;
+        }
+        foreach (self::$skip_meta_prefixes as $prefix) {
+            if (strpos($key, $prefix) === 0) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Values that only ever reach meta_data are shortened rather than dropped,
+     * so a field never silently disappears from the platform.
+     */
+    private static $line_item_mapped_meta = array(
+        '_product_id', '_variation_id', '_qty',
+        '_line_subtotal', '_line_subtotal_tax', '_line_tax', '_line_total',
+    );
+
+    /**
+     * Motifs de cles a ne jamais exporter. La meta WordPress en contient peu,
+     * mais la decouverte des tables tierces peut tomber sur une table de
+     * module qui stocke des jetons ou des empreintes de mot de passe.
+     */
+    private static $sensitive_key_patterns = array(
+        'password', 'passwd', 'secret', 'token', 'api_key', 'apikey',
+        'private_key', 'salt', 'nonce', 'auth_key', 'credential',
+        // order_key donne acces a la page de commande sans authentification
+        'order_key',
+        // Un module francais nomme ses colonnes en francais: jeton_api ou
+        // mot_de_passe ne contiennent aucun des motifs anglais.
+        'jeton', 'mot_de_passe', 'motdepasse', 'cle_api', 'cle_secrete',
+        'cle_privee', 'empreinte', 'signature',
+    );
+
+    const META_VALUE_MAX_LENGTH = 20000;
+    const META_TOTAL_MAX_LENGTH = 65536;
+    const META_SHORT_VALUE_LENGTH = 512;
+    const META_KEY_MAX_LENGTH = 80;
+
+    /**
+     * Turn a key/value map into meta_data pairs. Same contract as the other
+     * connectors: short values first so a bulky one cannot evict an
+     * identifier, values cut on a character boundary, badly encoded values
+     * dropped, and a bounded total per entity.
+     */
+    private static function meta_pairs($map, $mapped_keys, $prefix = '') {
+        if (!is_array($map)) {
+            return array();
+        }
+
+        $short = array();
+        $long = array();
+        $skip = array_flip($mapped_keys);
+        foreach ($map as $key => $value) {
+            if (isset($skip[$key]) || self::is_sensitive_key($key)) {
+                continue;
+            }
+            if ($value === null || !is_scalar($value)) {
+                continue;
+            }
+            $text = is_bool($value) ? ($value ? '1' : '0') : (string) $value;
+            // L'ASCII est toujours de l'UTF-8 valide: on ne paie la validation
+            // complete que si un octet haut est present.
+            if ($text === '' || (preg_match('/[\x80-\xFF]/', $text) === 1 && preg_match('//u', $text) !== 1)) {
+                continue;
+            }
+            $pair_key = self::truncate_utf8($prefix . $key, self::META_KEY_MAX_LENGTH);
+            if (strlen($text) <= self::META_SHORT_VALUE_LENGTH) {
+                $short[] = array('key' => $pair_key, 'value' => $text);
+                continue;
+            }
+            $long[] = array('key' => $pair_key, 'value' => self::truncate_utf8($text, self::META_VALUE_MAX_LENGTH));
+        }
+
+        return self::bound_pairs($short, $long);
+    }
+
+    /**
+     * Shared by every path that produces meta_data, including the raw key/value
+     * meta tables, so a single contract applies everywhere.
+     */
+    private static function bound_pairs($short, $long) {
+        $pairs = $short;
+        $budget = self::META_TOTAL_MAX_LENGTH;
+        foreach ($short as $pair) {
+            $budget -= strlen($pair['value']);
+        }
+        foreach ($long as $pair) {
+            if ($budget <= 0) {
+                break;
+            }
+            $pairs[] = array(
+                'key' => $pair['key'],
+                'value' => strlen($pair['value']) > $budget ? self::truncate_utf8($pair['value'], $budget) : $pair['value'],
+            );
+            $budget -= strlen($pair['value']);
+        }
+
+        return $pairs;
+    }
+
+    const MAX_RELATED_TABLES = 20;
+
+    private static $related_table_denylist = array(
+        'wc_orders', 'wc_orders_meta', 'wc_order_addresses', 'wc_order_operational_data',
+        'wc_order_stats', 'wc_order_product_lookup', 'wc_order_tax_lookup',
+        'wc_order_coupon_lookup', 'wc_customer_lookup', 'wc_download_log',
+        'woocommerce_order_items', 'woocommerce_order_itemmeta',
+        'posts', 'postmeta', 'users', 'usermeta', 'comments', 'commentmeta',
+        'actionscheduler_actions', 'actionscheduler_claims',
+        'actionscheduler_groups', 'actionscheduler_logs',
+        'wc_admin_notes', 'wc_admin_note_actions', 'wc_webhooks',
+        'wc_reserved_stock', 'wc_rate_limits', 'term_relationships',
+    );
+
+    /**
+     * Any table carrying the entity foreign key, discovered at runtime, so a
+     * plugin storing its data in its own table is picked up without touching
+     * this connector. The primary key is detected with it: one row per entity
+     * is then selected in SQL, so a plugin log table is never loaded whole.
+     */
+    private function detect_related_tables($fk_column) {
+        if (isset($this->related_tables_cache[$fk_column])) {
+            return $this->related_tables_cache[$fk_column];
+        }
+
+        $prefix = $this->wpdb->prefix;
+        $placeholders = implode(',', array_fill(0, count(self::$related_table_denylist), '%s'));
+        // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+        $rows = $this->wpdb->get_results($this->wpdb->prepare(
+            "SELECT c.TABLE_NAME AS table_name, MIN(k.COLUMN_NAME) AS pk_column,
+                    GROUP_CONCAT(
+                        CASE WHEN c.DATA_TYPE IN ('blob','mediumblob','longblob','tinyblob','binary','varbinary')
+                             THEN NULL ELSE c.COLUMN_NAME END
+                    ) AS safe_columns
+             FROM information_schema.COLUMNS c
+             LEFT JOIN information_schema.KEY_COLUMN_USAGE k
+                    ON (k.TABLE_SCHEMA = c.TABLE_SCHEMA AND k.TABLE_NAME = c.TABLE_NAME
+                        AND k.CONSTRAINT_NAME = 'PRIMARY')
+             WHERE c.TABLE_SCHEMA = DATABASE()
+               AND c.TABLE_NAME LIKE %s
+               AND EXISTS (
+                   SELECT 1 FROM information_schema.COLUMNS f
+                   WHERE f.TABLE_SCHEMA = c.TABLE_SCHEMA AND f.TABLE_NAME = c.TABLE_NAME
+                     AND f.COLUMN_NAME = %s
+               )
+               AND SUBSTRING(c.TABLE_NAME, %d) NOT IN (" . $placeholders . ")
+             GROUP BY c.TABLE_NAME
+             HAVING COUNT(*) > 1
+             ORDER BY c.TABLE_NAME
+             LIMIT " . (int) self::MAX_RELATED_TABLES,
+            array_merge(
+                array($this->wpdb->esc_like($prefix) . '%', $fk_column, strlen($prefix) + 1),
+                self::$related_table_denylist
+            )
+        ), ARRAY_A);
+
+        $tables = array();
+        if (is_array($rows)) {
+            foreach ($rows as $row) {
+                $tables[$row['table_name']] = array(
+                    'pk' => (string) ($row['pk_column'] ?? ''),
+                    'columns' => array_values(array_filter(explode(',', (string) ($row['safe_columns'] ?? '')))),
+                );
+            }
+        }
+        if (count($tables) >= self::MAX_RELATED_TABLES) {
+            // Surtout pas d'echo ni de send_line ici: cette detection tourne
+            // aussi depuis le hook shutdown d'une requete de boutique, ou toute
+            // sortie collerait du contenu dans la page rendue au client.
+            Fullmetrix_Logger::log('related_tables_capped', $fk_column);
+        }
+
+        $this->related_tables_cache[$fk_column] = $tables;
+
+        return $tables;
+    }
+
+    /**
+     * Tout ce qui complete la meta d'une commande hors table de meta: colonnes
+     * operationnelles, adresses, tables tierces. Partage par la boucle de
+     * synchronisation et par le chemin unitaire des webhooks, sans quoi une
+     * mise a jour renverrait un payload plus pauvre et effacerait ces champs.
+     */
+    private function order_extra_meta_batch($order_ids) {
+        $operational = $this->table_meta_by_order('wc_order_operational_data', $order_ids, array(
+            'discount_total_amount', 'shipping_total_amount',
+            'date_paid_gmt', 'date_completed_gmt', 'prices_include_tax',
+        ));
+        $addresses = $this->table_meta_by_order('wc_order_addresses', $order_ids, array(
+            'address_type', 'first_name', 'last_name', 'company',
+            'address_1', 'address_2', 'city', 'state', 'postcode',
+            'country', 'email', 'phone',
+        ), '', 'address_type');
+        $related = $this->related_tables_meta('order_id', $order_ids);
+
+        $merged = array();
+        foreach ($order_ids as $id) {
+            $id = (int) $id;
+            $merged[$id] = array_merge(
+                $operational[$id] ?? array(),
+                $addresses[$id] ?? array(),
+                $related[$id] ?? array()
+            );
+        }
+
+        return $merged;
+    }
+
+    /**
+     * WordPress n'a pas de convention unique: un module lie ses lignes a un
+     * client par user_id ou par customer_id selon l'auteur. Les deux sont
+     * suivies et fusionnees.
+     */
+    private function related_tables_meta_multi($fk_columns, $ids) {
+        $merged = array();
+        foreach ($fk_columns as $fk) {
+            foreach ($this->related_tables_meta($fk, $ids) as $id => $pairs) {
+                $merged[$id] = array_merge($merged[$id] ?? array(), $pairs);
+            }
+        }
+
+        return $merged;
+    }
+
+    private function related_tables_meta($fk_column, $ids) {
+        if (empty($ids)) {
+            return array();
+        }
+
+        $id_list = implode(',', array_map('intval', $ids));
+        $grouped = array();
+        foreach ($this->detect_related_tables($fk_column) as $table => $meta) {
+            $pk_column = $meta['pk'];
+            if (empty($meta['columns'])) {
+                continue;
+            }
+            // Colonnes listees: une colonne binaire serait lue en memoire pour
+            // chaque ligne avant d'etre ecartee par le filtre.
+            $select = self::escape_identifier_list($meta['columns']);
+            if ($select === null) {
+                continue;
+            }
+            $safe_table = self::escape_identifier($table);
+            if ($safe_table === null) {
+                continue;
+            }
+            $short = substr($table, strlen($this->wpdb->prefix));
+            $where = "`{$fk_column}` IN ({$id_list})";
+            if ($pk_column !== '' && $pk_column !== $fk_column) {
+                $where = "(`{$fk_column}`, `{$pk_column}`) IN ("
+                    . "SELECT `{$fk_column}`, MAX(`{$pk_column}`) FROM `{$safe_table}`"
+                    . " WHERE `{$fk_column}` IN ({$id_list}) GROUP BY `{$fk_column}`)";
+            }
+            // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+            // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, PluginCheck.Security.DirectDB.UnescapedDBParameter -- identifiants valides par escape_identifier, liste blanche [A-Za-z0-9_], et identifiants d'entites entiers
+            $rows = $this->wpdb->get_results("SELECT {$select} FROM `{$safe_table}` WHERE {$where}", ARRAY_A);
+            if (!is_array($rows)) {
+                continue;
+            }
+            foreach ($rows as $row) {
+                $id = (int) $row[$fk_column];
+                $grouped[$id] = array_merge(
+                    $grouped[$id] ?? array(),
+                    self::meta_pairs($row, array('id', $fk_column), $short . '_')
+                );
+            }
+        }
+
+        return $grouped;
+    }
+
+    /**
+     * All columns of a table keyed by order id, as meta pairs. Kept as its own
+     * query rather than joined: two tables both carrying id and order_id would
+     * collide in an associative fetch and silently overwrite the order id.
+     */
+    private function table_meta_by_order($table, $order_ids, $mapped_columns = array(), $prefix = '', $prefix_column = '') {
+        if (empty($order_ids)) {
+            return array();
+        }
+
+        $placeholders = implode(',', array_fill(0, count($order_ids), '%d'));
+        // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQL.NotPrepared
+        $rows = $this->wpdb->get_results($this->wpdb->prepare(
+            "SELECT * FROM %i WHERE order_id IN (" . $placeholders . ")",
+            array_merge(array($this->wpdb->prefix . $table), $order_ids)
+        ), ARRAY_A);
+
+        if (!is_array($rows)) {
+            return array();
+        }
+
+        $skip = array_merge(array('id', 'order_id'), $mapped_columns);
+        $grouped = array();
+        foreach ($rows as $row) {
+            $oid = (int) $row['order_id'];
+            // Several rows can share one order, billing and shipping for
+            // instance: without a per-row prefix their keys would collide.
+            $row_prefix = $prefix;
+            if ($prefix_column !== '' && isset($row[$prefix_column]) && $row[$prefix_column] !== '') {
+                $row_prefix .= $row[$prefix_column] . '_';
+            }
+            $grouped[$oid] = array_merge(
+                $grouped[$oid] ?? array(),
+                self::meta_pairs($row, $skip, $row_prefix)
+            );
+        }
+
+        return $grouped;
+    }
+
+    private static function is_sensitive_key($key) {
+        static $cache = array();
+        if (isset($cache[$key])) {
+            return $cache[$key];
+        }
+
+        // Les attributs de produit sont de la donnee metier, jamais un secret:
+        // une boutique de formations vend des creneaux via pa_session, un
+        // parfumeur a un attribut Signature.
+        if (strpos($key, 'pa_') === 0 || strpos($key, 'attribute_') === 0) {
+            return $cache[$key] = false;
+        }
+
+        $lower = strtolower((string) $key);
+        $sensible = false;
+        foreach (self::$sensitive_key_patterns as $pattern) {
+            if (strpos($lower, $pattern) !== false) {
+                $sensible = true;
+                break;
+            }
+        }
+
+        return $cache[$key] = $sensible;
+    }
+
+    /**
+     * Les noms viennent d'information_schema, jamais d'une entree utilisateur,
+     * mais un identifiant hors de cette liste blanche est refuse plutot
+     * qu'echappe: aucun nom legitime n'en sort.
+     */
+    private static function escape_identifier($name) {
+        return preg_match('/^[A-Za-z0-9_]+$/', (string) $name) === 1 ? $name : null;
+    }
+
+    private static function escape_identifier_list($names) {
+        $safe = array();
+        foreach ($names as $name) {
+            $clean = self::escape_identifier($name);
+            if ($clean === null) {
+                return null;
+            }
+            $safe[] = $clean;
+        }
+
+        return empty($safe) ? null : '`' . implode('`, `', $safe) . '`';
+    }
+
+    private static function truncate_utf8($text, $max_bytes) {
+        if ($max_bytes <= 0) {
+            return '';
+        }
+        if (strlen($text) <= $max_bytes) {
+            return $text;
+        }
+        if (function_exists('mb_strcut')) {
+            return mb_strcut($text, 0, $max_bytes, 'UTF-8');
+        }
+
+        $cut = substr($text, 0, $max_bytes);
+        while ($cut !== '' && preg_match('//u', $cut) !== 1) {
+            $cut = substr($cut, 0, -1);
+        }
+
+        return $cut;
+    }
+
+    private static function clamp_meta_value($value) {
+        $text = (string) $value;
+        if (strlen($text) <= 20000) {
+            return $text;
+        }
+
+        // Cut on a character boundary: a byte-level cut splits a multibyte
+        // character in two, and wp_json_encode then mangles the value.
+        if (function_exists('mb_strcut')) {
+            return mb_strcut($text, 0, 20000, 'UTF-8');
+        }
+
+        $cut = substr($text, 0, 20000);
+        while ($cut !== '' && preg_match('//u', $cut) !== 1) {
+            $cut = substr($cut, 0, -1);
+        }
+
+        return $cut;
     }
 
     private static $skip_meta_prefixes = array(
@@ -774,23 +1171,31 @@ class Fullmetrix_Fast_Stream_Exporter {
         $rows = $this->wpdb->get_results($query);
         $grouped = array();
 
+        $short = array();
+        $long = array();
         foreach ($rows as $row) {
-            $key = $row->meta_key;
-            $skip = false;
-            foreach (self::$skip_meta_prefixes as $prefix) {
-                if (strpos($key, $prefix) === 0) {
-                    $skip = true;
-                    break;
-                }
+            if (!self::keep_meta($row->meta_key, $row->meta_value)) {
+                continue;
             }
-            if ($skip) continue;
-            if (strlen($row->meta_value) > 1000) continue;
+            $value = (string) $row->meta_value;
+            if ($value === '' || (preg_match('/[\x80-\xFF]/', $value) === 1 && preg_match('//u', $value) !== 1)) {
+                continue;
+            }
 
+            // Rows are kept as a list, not a map: WordPress allows the same key
+            // several times on one order and both values matter.
             $oid = (int) $row->order_id;
-            $grouped[$oid][] = array(
-                'key' => $key,
-                'value' => $row->meta_value,
-            );
+            $pair = array('key' => self::truncate_utf8($row->meta_key, self::META_KEY_MAX_LENGTH), 'value' => $value);
+            if (strlen($value) <= self::META_SHORT_VALUE_LENGTH) {
+                $short[$oid][] = $pair;
+            } else {
+                $pair['value'] = self::truncate_utf8($value, self::META_VALUE_MAX_LENGTH);
+                $long[$oid][] = $pair;
+            }
+        }
+
+        foreach (array_keys($short + $long) as $oid) {
+            $grouped[$oid] = self::bound_pairs($short[$oid] ?? array(), $long[$oid] ?? array());
         }
 
         return $grouped;
@@ -900,13 +1305,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                         $sku = $sku_map[$pid];
                     }
 
-                    // Collect variation attributes as meta_data
-                    $li_meta = array();
-                    foreach ($m as $mk => $mv) {
-                        if (strpos($mk, 'pa_') === 0 || strpos($mk, 'attribute_') === 0) {
-                            $li_meta[] = array('key' => $mk, 'value' => $mv);
-                        }
-                    }
+                    $li_meta = self::meta_pairs($m, self::$line_item_mapped_meta);
 
                     $grouped[$order_id]['line_items'][] = array(
                         'id' => $iid,
@@ -932,6 +1331,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'method_title' => $row->order_item_name,
                         'method_id' => $m['method_id'] ?? '',
                         'total' => (string) ($m['cost'] ?? '0'),
+                        'meta_data' => self::meta_pairs($m, array('method_id', 'cost')),
                     );
                     break;
 
@@ -940,6 +1340,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'id' => $iid,
                         'name' => $row->order_item_name,
                         'total' => (string) ($m['_line_total'] ?? '0'),
+                        'meta_data' => self::meta_pairs($m, array('_line_total')),
                     );
                     break;
 
@@ -948,6 +1349,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'id' => $iid,
                         'code' => $row->order_item_name,
                         'discount' => (string) ($m['discount_amount'] ?? '0'),
+                        'meta_data' => self::meta_pairs($m, array('discount_amount')),
                     );
                     break;
 
@@ -957,6 +1359,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'label' => $row->order_item_name,
                         'tax_total' => (string) ($m['tax_amount'] ?? '0'),
                         'shipping_tax_total' => (string) ($m['shipping_tax_amount'] ?? '0'),
+                        'meta_data' => self::meta_pairs($m, array('tax_amount', 'shipping_tax_amount')),
                     );
                     break;
             }
@@ -1193,6 +1596,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             $user_ids = wp_list_pluck($rows, 'ID');
             $all_usermeta = $this->get_all_usermeta_batch($user_ids);
             $all_roles = $this->get_customer_roles_batch($user_ids);
+            $all_related = $this->related_tables_meta_multi(array('user_id', 'customer_id'), $user_ids);
 
             foreach ($rows as $row) {
                 $uid = (int) $row->ID;
@@ -1211,12 +1615,10 @@ class Fullmetrix_Fast_Stream_Exporter {
                     'shipping_state', 'shipping_postcode', 'shipping_country',
                     'shipping_phone',
                 );
-                $meta_data = array();
-                foreach ($m as $key => $value) {
-                    if (!in_array($key, $known_keys, true)) {
-                        $meta_data[] = array('key' => $key, 'value' => $value);
-                    }
-                }
+                $meta_data = array_merge(
+                    self::meta_pairs($m, $known_keys),
+                    $all_related[$uid] ?? array()
+                );
 
                 $this->send_line(array(
                     'type' => 'customer',
@@ -1401,6 +1803,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             $brand_lookup_ids = array_values(array_unique(array_merge($product_ids, $parent_ids_for_brand)));
 
             $all_meta = $this->get_all_postmeta_batch($product_ids);
+            $all_related = $this->related_tables_meta('product_id', $product_ids);
             $categories = $this->get_products_categories_batch($product_ids);
             $tags = $this->get_products_tags_batch($product_ids);
             $images = $this->get_products_images_batch($product_ids, $all_meta);
@@ -1434,12 +1837,10 @@ class Fullmetrix_Fast_Stream_Exporter {
                     '_tax_status', '_tax_class',
                     '_edit_lock', '_edit_last',
                 );
-                $meta_data = array();
-                foreach ($meta as $key => $value) {
-                    if (!in_array($key, $known_keys, true)) {
-                        $meta_data[] = array('key' => $key, 'value' => $value);
-                    }
-                }
+                $meta_data = array_merge(
+                    self::meta_pairs($meta, $known_keys),
+                    $all_related[$product_id] ?? array()
+                );
 
                 $brand = $brands[$product_id] ?? null;
                 if (!$brand && $parent_id > 0) {
@@ -1811,12 +2212,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                     'product_categories', 'exclude_product_categories',
                     'customer_email',
                 );
-                $meta_data = array();
-                foreach ($meta as $key => $value) {
-                    if (!in_array($key, $known_keys, true)) {
-                        $meta_data[] = array('key' => $key, 'value' => $value);
-                    }
-                }
+                $meta_data = self::meta_pairs($meta, $known_keys);
 
                 // Parse serialized arrays safely
                 $product_ids = $this->maybe_unserialize_ids($meta['product_ids'] ?? '');
@@ -2122,12 +2518,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                 $meta = $all_postmeta[$sub_id] ?? array();
                 $items = $all_items[$sub_id] ?? array();
 
-                $meta_data = array();
-                foreach ($meta as $key => $value) {
-                    if (!in_array($key, $known_keys, true)) {
-                        $meta_data[] = array('key' => $key, 'value' => $value);
-                    }
-                }
+                $meta_data = self::meta_pairs($meta, $known_keys);
 
                 $billing_period = $meta['_billing_period'] ?? null;
                 $billing_interval = isset($meta['_billing_interval']) ? (int) $meta['_billing_interval'] : 1;
@@ -2514,7 +2905,10 @@ class Fullmetrix_Fast_Stream_Exporter {
             $items = $this->get_order_items_batch(array($order_id));
             $meta = $this->get_order_meta_batch_hpos(array($order_id));
             $order_items = $items[$order_id] ?? array();
-            $order_meta = $meta[$order_id] ?? array();
+            $order_meta = array_merge(
+                $meta[$order_id] ?? array(),
+                $this->order_extra_meta_batch(array($order_id))[$order_id] ?? array()
+            );
 
             return array(
                 'id' => (int) $row->id,
@@ -2602,12 +2996,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             '_customer_user_agent', '_transaction_id', '_date_paid', '_date_completed',
             '_prices_include_tax', '_order_key',
         );
-        $meta_data = array();
-        foreach ($m as $key => $value) {
-            if (!in_array($key, $known_keys, true)) {
-                $meta_data[] = array('key' => $key, 'value' => $value);
-            }
-        }
+        $meta_data = self::meta_pairs($m, $known_keys);
 
         return array(
             'id' => $order_id,
@@ -2693,12 +3082,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             'shipping_state', 'shipping_postcode', 'shipping_country',
             'shipping_phone',
         );
-        $meta_data = array();
-        foreach ($m as $key => $value) {
-            if (!in_array($key, $known_keys, true)) {
-                $meta_data[] = array('key' => $key, 'value' => $value);
-            }
-        }
+        $meta_data = self::meta_pairs($m, $known_keys);
 
         return array(
             'id' => (int) $row->ID,
@@ -2801,12 +3185,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             '_tax_status', '_tax_class',
             '_edit_lock', '_edit_last',
         );
-        $meta_data = array();
-        foreach ($meta as $key => $value) {
-            if (!in_array($key, $known_keys, true)) {
-                $meta_data[] = array('key' => $key, 'value' => $value);
-            }
-        }
+        $meta_data = self::meta_pairs($meta, $known_keys);
 
         return array(
             'id' => $product_id,
@@ -3041,12 +3420,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             '_schedule_start', '_schedule_trial_end', '_schedule_next_payment', '_schedule_end',
             '_requires_manual_renewal',
         );
-        $meta_data = array();
-        foreach ($m as $key => $value) {
-            if (!in_array($key, $known_keys, true)) {
-                $meta_data[] = array('key' => $key, 'value' => $value);
-            }
-        }
+        $meta_data = self::meta_pairs($m, $known_keys);
 
         $start_date = isset($m['_schedule_start']) && $m['_schedule_start']
             ? self::to_iso($m['_schedule_start']) : null;
