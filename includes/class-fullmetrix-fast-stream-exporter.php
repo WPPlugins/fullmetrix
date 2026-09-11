@@ -141,7 +141,7 @@ class Fullmetrix_Fast_Stream_Exporter {
         @ini_set('output_buffering', 'off');
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
         @ini_set('zlib.output_compression', 'off');
-        // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
+        // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged, PluginCheck.CodeAnalysis.PHPErrorReporting.IniDirectiveDisplay_errors
         @ini_set('display_errors', '0');
 
         while (ob_get_level()) {
@@ -208,7 +208,7 @@ class Fullmetrix_Fast_Stream_Exporter {
         @ini_set('output_buffering', 'off');
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
         @ini_set('zlib.output_compression', 'off');
-        // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
+        // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged, PluginCheck.CodeAnalysis.PHPErrorReporting.IniDirectiveDisplay_errors
         @ini_set('display_errors', '0');
 
         while (ob_get_level()) {

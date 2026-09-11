@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Fullmetrix Reporting, Analytics & Marketing for WooCommerce
  * Description: Connect your WooCommerce store to Fullmetrix to sync your orders, customers, and products.
- * Version: 1.7.0
+ * Version: 1.8.0
  * Author: Fullmetrix
  * Author URI: https://fullmetrix.com
  * License: GPL v2 or later
@@ -18,7 +18,12 @@
 
 defined('ABSPATH') || exit;
 
-define('FULLMETRIX_VERSION', '1.7.0');
+define('FULLMETRIX_VERSION', '1.8.0');
+define('FULLMETRIX_CART_PARAM', 'fm_cart_id');
+define('FULLMETRIX_CART_MAX_ITEMS', 25);
+define('FULLMETRIX_CART_RESOLVE_TIMEOUT', 1.5);
+define('FULLMETRIX_CART_RESOLVE_FAILURES', 3);
+define('FULLMETRIX_CART_RESOLVE_DOWN_TTL', 60);
 define('FULLMETRIX_PLUGIN_FILE', __FILE__);
 define('FULLMETRIX_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('FULLMETRIX_API_BASE', get_option('fullmetrix_api_base', 'https://fullmetrix.com/api/plugin'));
@@ -73,7 +78,7 @@ if (!class_exists('Fullmetrix_Connector')) {
 
             if (self::is_configured() && !is_admin()) {
                 add_action('wp_enqueue_scripts', array($this, 'inject_tracker'), 5);
-                add_action('wp_loaded', array($this, 'maybe_rebuild_cart'));
+                add_action('wp_loaded', array($this, 'maybe_rebuild_cart'), 15);
                 Fullmetrix_Tracking_Sender::init();
                 Fullmetrix_Checkout_Consent::init();
             }
@@ -198,8 +203,18 @@ if (!class_exists('Fullmetrix_Connector')) {
         }
 
         public function maybe_rebuild_cart() {
-            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Recovery link from email, signed with HMAC instead of nonce.
-            if (empty($_GET['fm_cart']) || empty($_GET['fm_cart_sig']) || !function_exists('WC')) {
+            if (!function_exists('WC')) {
+                return;
+            }
+
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Recovery link from a message, authenticated by HMAC instead of a nonce.
+            $link_id = isset($_GET[FULLMETRIX_CART_PARAM]) ? sanitize_text_field(wp_unslash($_GET[FULLMETRIX_CART_PARAM])) : '';
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $payload = isset($_GET['fm_cart']) ? sanitize_text_field(wp_unslash($_GET['fm_cart'])) : '';
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $signature = isset($_GET['fm_cart_sig']) ? sanitize_text_field(wp_unslash($_GET['fm_cart_sig'])) : '';
+
+            if ($link_id === '' && ($payload === '' || $signature === '')) {
                 return;
             }
 
@@ -207,53 +222,154 @@ if (!class_exists('Fullmetrix_Connector')) {
                 return;
             }
 
-            $payload = sanitize_text_field(wp_unslash($_GET['fm_cart'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-            $signature = sanitize_text_field(wp_unslash($_GET['fm_cart_sig'])); // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $data = $link_id !== ''
+                ? self::resolve_cart_link($link_id)
+                : self::decode_cart_payload($payload, $signature);
 
-            $secret = get_option('fullmetrix_connection_secret', '');
-            if (empty($secret) || !hash_equals(hash_hmac('sha256', $payload, $secret), $signature)) {
+            if (!is_array($data)) {
+                $this->redirect_after_rebuild('cart');
                 return;
             }
 
-            $json = base64_decode(strtr($payload, '-_', '+/'));
-            if ($json === false) {
-                return;
-            }
+            $items = isset($data['items']) && is_array($data['items']) ? $data['items'] : array();
+            $items = array_slice($items, 0, FULLMETRIX_CART_MAX_ITEMS);
 
-            $data = json_decode($json, true);
-            if (!is_array($data) || empty($data['items']) || !is_array($data['items'])) {
-                return;
-            }
-
-            // Clear current cart and rebuild
-            WC()->cart->empty_cart();
-
-            foreach ($data['items'] as $item) {
+            foreach ($items as $item) {
                 $product_id = isset($item['id']) ? intval($item['id']) : 0;
                 $variation_id = isset($item['v']) ? intval($item['v']) : 0;
                 $quantity = isset($item['q']) ? max(1, intval($item['q'])) : 1;
 
-                if ($product_id > 0 && wc_get_product($product_id)) {
-                    try {
-                        WC()->cart->add_to_cart($product_id, $quantity, $variation_id);
-                    } catch (\Exception $e) {
-                        // Product may have issues, skip silently
-                    }
+                if ($product_id <= 0 || !wc_get_product($product_id)) {
+                    continue;
+                }
+
+                if (WC()->cart->find_product_in_cart(WC()->cart->generate_cart_id($product_id, $variation_id))) {
+                    continue;
+                }
+
+                try {
+                    WC()->cart->add_to_cart($product_id, $quantity, $variation_id);
+                } catch (\Exception $e) {
+                    continue;
                 }
             }
 
-            // Apply coupons
             if (!empty($data['c']) && is_array($data['c'])) {
                 foreach ($data['c'] as $coupon) {
                     $coupon = sanitize_text_field($coupon);
-                    if (!WC()->cart->has_discount($coupon)) {
+                    if ($coupon !== '' && !WC()->cart->has_discount($coupon)) {
                         WC()->cart->apply_coupon($coupon);
                     }
                 }
             }
 
-            // Redirect to cart page (remove fm_cart from URL)
-            wp_safe_redirect(wc_get_cart_url());
+            $target = isset($data['target']) && $data['target'] === 'checkout' ? 'checkout' : 'cart';
+            $this->redirect_after_rebuild($target);
+        }
+
+        private static function decode_cart_payload($payload, $signature) {
+            $secret = get_option('fullmetrix_connection_secret', '');
+            if (empty($secret) || !hash_equals(hash_hmac('sha256', $payload, $secret), $signature)) {
+                return null;
+            }
+
+            $json = base64_decode(strtr($payload, '-_', '+/'));
+            if ($json === false) {
+                return null;
+            }
+
+            $data = json_decode($json, true);
+            if (!is_array($data) || empty($data['items']) || !is_array($data['items'])) {
+                return null;
+            }
+
+            return $data;
+        }
+
+        private static function record_resolve_failure() {
+            $failures = (int) get_transient('fullmetrix_cart_resolve_failures') + 1;
+
+            if ($failures >= FULLMETRIX_CART_RESOLVE_FAILURES) {
+                set_transient('fullmetrix_cart_resolve_down', 1, FULLMETRIX_CART_RESOLVE_DOWN_TTL);
+                delete_transient('fullmetrix_cart_resolve_failures');
+                return;
+            }
+
+            set_transient('fullmetrix_cart_resolve_failures', $failures, FULLMETRIX_CART_RESOLVE_DOWN_TTL);
+        }
+
+        private static function resolve_cart_link($link_id) {
+            $secret = get_option('fullmetrix_connection_secret', '');
+            $code = get_option('fullmetrix_connection_code', '');
+            if (empty($secret) || empty($code)) {
+                return null;
+            }
+
+            if (get_transient('fullmetrix_cart_resolve_down') !== false) {
+                return null;
+            }
+
+            $body = wp_json_encode(array('id' => $link_id));
+            $headers = Fullmetrix_Security::create_signed_headers($secret, $code, $body);
+            $headers['Content-Type'] = 'application/json';
+            $headers['X-Fullmetrix-Plugin-Version'] = FULLMETRIX_VERSION;
+
+            $response = wp_remote_post(FULLMETRIX_API_BASE . '/cart/resolve', array(
+                'headers' => $headers,
+                'body'    => $body,
+                'timeout' => FULLMETRIX_CART_RESOLVE_TIMEOUT,
+                'redirection' => 0,
+            ));
+
+            if (is_wp_error($response)) {
+                self::record_resolve_failure();
+                return null;
+            }
+
+            $status = wp_remote_retrieve_response_code($response);
+            if ($status >= 500) {
+                self::record_resolve_failure();
+                return null;
+            }
+
+            delete_transient('fullmetrix_cart_resolve_failures');
+            if ($status !== 200) {
+                return null;
+            }
+
+            $data = json_decode(wp_remote_retrieve_body($response), true);
+            if (!is_array($data) || empty($data['items']) || !is_array($data['items'])) {
+                return null;
+            }
+
+            return array(
+                'items'  => array_map(
+                    function ($item) {
+                        return array(
+                            'id' => isset($item['id']) ? $item['id'] : 0,
+                            'v'  => isset($item['variation']) ? $item['variation'] : 0,
+                            'q'  => isset($item['quantity']) ? $item['quantity'] : 1,
+                        );
+                    },
+                    $data['items']
+                ),
+                'c'      => isset($data['coupons']) && is_array($data['coupons']) ? $data['coupons'] : array(),
+                'target' => isset($data['target']) ? $data['target'] : 'cart',
+            );
+        }
+
+        private function redirect_after_rebuild($target) {
+            $url = $target === 'checkout' ? wc_get_checkout_url() : wc_get_cart_url();
+
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+            $query = isset($_GET) && is_array($_GET) ? wp_unslash($_GET) : array();
+            unset($query[FULLMETRIX_CART_PARAM], $query['fm_cart'], $query['fm_cart_sig']);
+
+            if (!empty($query)) {
+                $url = add_query_arg(array_map('sanitize_text_field', $query), $url);
+            }
+
+            wp_safe_redirect($url);
             exit;
         }
 
