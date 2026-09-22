@@ -132,7 +132,10 @@ class Fullmetrix_Fast_Stream_Exporter {
         return $use_hpos;
     }
 
-    public function stream_all($sync_type = 'full', $since = null) {
+    public function stream_all($sync_type = 'full', $since = null, $from_id = 0) {
+        // Une seule amorce ne peut pas servir six keysets differents : la reprise
+        // se fait entite par entite, cette route l'ignore volontairement.
+        $from_id = 0;
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
         @set_time_limit(0);
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
@@ -183,12 +186,12 @@ class Fullmetrix_Fast_Stream_Exporter {
             'refunds' => 0,
         );
 
-        $counts['orders'] = $this->stream_orders_fast($sync_type, $since);
-        $counts['refunds'] = $this->stream_refunds_fast($sync_type, $since);
-        $counts['customers'] = $this->stream_customers_fast($sync_type, $since);
-        $counts['products'] = $this->stream_products_fast($sync_type, $since);
-        $counts['categories'] = $this->stream_categories_fast();
-        $counts['coupons'] = $this->stream_coupons_fast($sync_type, $since);
+        $counts['orders'] = $this->stream_orders_fast($sync_type, $since, $from_id);
+        $counts['refunds'] = $this->stream_refunds_fast($sync_type, $since, $from_id);
+        $counts['customers'] = $this->stream_customers_fast($sync_type, $since, $from_id);
+        $counts['products'] = $this->stream_products_fast($sync_type, $since, $from_id);
+        $counts['categories'] = $this->stream_categories_fast($from_id);
+        $counts['coupons'] = $this->stream_coupons_fast($sync_type, $since, $from_id);
 
         $this->send_line(array(
             'type' => 'done',
@@ -199,7 +202,7 @@ class Fullmetrix_Fast_Stream_Exporter {
         exit;
     }
 
-    public function stream_entity($entity, $sync_type = 'full', $since = null) {
+    public function stream_entity($entity, $sync_type = 'full', $since = null, $from_id = 0) {
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
         @set_time_limit(0);
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
@@ -228,6 +231,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             'mode' => 'fast_stream',
             'hpos' => $this->has_hpos,
             'hpos_detection' => $this->hpos_detection_info,
+            'supports_from_id' => true,
         ));
 
         $count = 0;
@@ -235,25 +239,25 @@ class Fullmetrix_Fast_Stream_Exporter {
         try {
             switch ($entity) {
                 case 'orders':
-                    $count = $this->stream_orders_fast($sync_type, $since);
+                    $count = $this->stream_orders_fast($sync_type, $since, $from_id);
                     break;
                 case 'refunds':
-                    $count = $this->stream_refunds_fast($sync_type, $since);
+                    $count = $this->stream_refunds_fast($sync_type, $since, $from_id);
                     break;
                 case 'customers':
-                    $count = $this->stream_customers_fast($sync_type, $since);
+                    $count = $this->stream_customers_fast($sync_type, $since, $from_id);
                     break;
                 case 'products':
-                    $count = $this->stream_products_fast($sync_type, $since);
+                    $count = $this->stream_products_fast($sync_type, $since, $from_id);
                     break;
                 case 'categories':
-                    $count = $this->stream_categories_fast();
+                    $count = $this->stream_categories_fast($from_id);
                     break;
                 case 'coupons':
-                    $count = $this->stream_coupons_fast($sync_type, $since);
+                    $count = $this->stream_coupons_fast($sync_type, $since, $from_id);
                     break;
                 case 'subscriptions':
-                    $count = $this->stream_subscriptions_fast($sync_type, $since);
+                    $count = $this->stream_subscriptions_fast($sync_type, $since, $from_id);
                     break;
             }
         } catch (Exception $e) {
@@ -271,7 +275,7 @@ class Fullmetrix_Fast_Stream_Exporter {
         exit;
     }
 
-    public function stream_orders_only($sync_type = 'full', $since = null) {
+    public function stream_orders_only($sync_type = 'full', $since = null, $from_id = 0) {
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
         @set_time_limit(0);
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
@@ -292,7 +296,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             'mode' => 'fast_stream',
         ));
 
-        $count = $this->stream_orders_fast($sync_type, $since);
+        $count = $this->stream_orders_fast($sync_type, $since, $from_id);
 
         $this->send_line(array(
             'type' => 'done',
@@ -305,7 +309,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
     // ─── ORDERS ───────────────────────────────────────────────────────
 
-    private function stream_orders_fast($sync_type, $since) {
+    private function stream_orders_fast($sync_type, $since, $from_id = 0) {
         $this->send_line(array(
             'type' => 'info',
             'message' => 'Starting orders export',
@@ -313,11 +317,11 @@ class Fullmetrix_Fast_Stream_Exporter {
             'sync_type' => $sync_type,
             'since' => $since,
             'hpos_detection' => $this->hpos_detection_info,
-        ));
+                    ));
 
         if ($this->has_hpos) {
             try {
-                $count = $this->stream_orders_hpos($sync_type, $since);
+                $count = $this->stream_orders_hpos($sync_type, $since, $from_id);
                 if ($this->wpdb->last_error) {
                     $this->send_line(array(
                         'type' => 'warning',
@@ -325,7 +329,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                         'error' => $this->wpdb->last_error,
                     ));
                     $this->has_hpos = false;
-                    return $this->stream_orders_legacy($sync_type, $since);
+                    return $this->stream_orders_legacy($sync_type, $since, $from_id);
                 }
                 return $count;
             } catch (Exception $e) {
@@ -335,7 +339,7 @@ class Fullmetrix_Fast_Stream_Exporter {
                     'error' => $e->getMessage(),
                 ));
                 $this->has_hpos = false;
-                return $this->stream_orders_legacy($sync_type, $since);
+                return $this->stream_orders_legacy($sync_type, $since, $from_id);
             } catch (Error $e) {
                 $this->send_line(array(
                     'type' => 'warning',
@@ -343,16 +347,16 @@ class Fullmetrix_Fast_Stream_Exporter {
                     'error' => $e->getMessage(),
                 ));
                 $this->has_hpos = false;
-                return $this->stream_orders_legacy($sync_type, $since);
+                return $this->stream_orders_legacy($sync_type, $since, $from_id);
             }
         }
-        return $this->stream_orders_legacy($sync_type, $since);
+        return $this->stream_orders_legacy($sync_type, $since, $from_id);
     }
 
-    private function stream_orders_hpos($sync_type, $since) {
+    private function stream_orders_hpos($sync_type, $since, $from_id = 0) {
         $start_time = microtime(true);
         $count = 0;
-        $last_id = PHP_INT_MAX;
+        $last_id = (int) $from_id;
         $batch_number = 0;
         $batch_size = $this->orders_per_page;
         $orders_table = $this->wpdb->prefix . 'wc_orders';
@@ -427,8 +431,8 @@ class Fullmetrix_Fast_Stream_Exporter {
                     LEFT JOIN %i op ON o.id = op.order_id
                     LEFT JOIN %i ba ON o.id = ba.order_id AND ba.address_type = 'billing'
                     LEFT JOIN %i sa ON o.id = sa.order_id AND sa.address_type = 'shipping'
-                    " . $base_where . " AND o.id < %d
-                    ORDER BY o.id DESC
+                    " . $base_where . " AND o.id > %d
+                    ORDER BY o.id ASC
                     LIMIT %d",
                     $orders_table, $op_table, $addresses_table, $addresses_table,
                     $last_id, $batch_size
@@ -440,8 +444,11 @@ class Fullmetrix_Fast_Stream_Exporter {
             }
 
             if ($rows === null) {
-                $last_id = $this->find_next_id_desc($orders_table, 'id', $last_id, " AND type = 'shop_order'");
-                if ($last_id <= 0) break;
+                $last_id = $this->find_next_id_asc($orders_table, 'id', $last_id, " AND type = 'shop_order'");
+                // `find_next_id_asc` rend PHP_INT_MAX quand la table est epuisee, et
+                // 0 n'est plus une sentinelle depuis le passage en parcours croissant :
+                // sans ce test la boucle repart indefiniment sur une base injoignable.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) break;
@@ -461,6 +468,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'order',
+                    '_cursor' => $order_id,
                     'data' => array(
                         'id' => $order_id,
                         'number' => (string) $order_id,
@@ -548,10 +556,10 @@ class Fullmetrix_Fast_Stream_Exporter {
         return $count;
     }
 
-    private function stream_orders_legacy($sync_type, $since) {
+    private function stream_orders_legacy($sync_type, $since, $from_id = 0) {
         $start_time = microtime(true);
         $count = 0;
-        $last_id = PHP_INT_MAX;
+        $last_id = (int) $from_id;
         $batch_number = 0;
         $batch_size = $this->orders_per_page;
 
@@ -597,8 +605,8 @@ class Fullmetrix_Fast_Stream_Exporter {
                 $this->wpdb->prepare(
                     "SELECT p.ID, p.post_status, p.post_date_gmt, p.post_modified_gmt
                     FROM %i p
-                    " . $base_where . " AND p.ID < %d
-                    ORDER BY p.ID DESC
+                    " . $base_where . " AND p.ID > %d
+                    ORDER BY p.ID ASC
                     LIMIT %d",
                     $this->wpdb->posts, $last_id, $batch_size
                 )
@@ -606,8 +614,11 @@ class Fullmetrix_Fast_Stream_Exporter {
 
             if ($rows === null && $this->wpdb->last_error) {
                 $this->send_line(array('type' => 'error', 'entity' => 'orders', 'message' => 'SQL error: ' . $this->wpdb->last_error));
-                $last_id = $this->find_next_id_desc($this->wpdb->posts, 'ID', $last_id, " AND post_type = 'shop_order'");
-                if ($last_id <= 0) break;
+                $last_id = $this->find_next_id_asc($this->wpdb->posts, 'ID', $last_id, " AND post_type = 'shop_order'");
+                // `find_next_id_asc` rend PHP_INT_MAX quand la table est epuisee, et
+                // 0 n'est plus une sentinelle depuis le passage en parcours croissant :
+                // sans ce test la boucle repart indefiniment sur une base injoignable.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) break;
@@ -625,6 +636,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'order',
+                    '_cursor' => $order_id,
                     'data' => array(
                         'id' => $order_id,
                         'number' => $meta['_order_number'] ?? (string) $order_id,
@@ -1370,29 +1382,29 @@ class Fullmetrix_Fast_Stream_Exporter {
 
     // ─── REFUNDS ──────────────────────────────────────────────────────
 
-    private function stream_refunds_fast($sync_type = 'full', $since = null) {
+    private function stream_refunds_fast($sync_type = 'full', $since = null, $from_id = 0) {
         if ($this->has_hpos) {
             try {
-                $count = $this->stream_refunds_hpos($sync_type, $since);
+                $count = $this->stream_refunds_hpos($sync_type, $since, $from_id);
                 if ($this->wpdb->last_error) {
                     $this->has_hpos = false;
-                    return $this->stream_refunds_legacy($sync_type, $since);
+                    return $this->stream_refunds_legacy($sync_type, $since, $from_id);
                 }
                 return $count;
             } catch (Exception $e) {
                 $this->has_hpos = false;
-                return $this->stream_refunds_legacy($sync_type, $since);
+                return $this->stream_refunds_legacy($sync_type, $since, $from_id);
             } catch (Error $e) {
                 $this->has_hpos = false;
-                return $this->stream_refunds_legacy($sync_type, $since);
+                return $this->stream_refunds_legacy($sync_type, $since, $from_id);
             }
         }
-        return $this->stream_refunds_legacy($sync_type, $since);
+        return $this->stream_refunds_legacy($sync_type, $since, $from_id);
     }
 
-    private function stream_refunds_hpos($sync_type = 'full', $since = null) {
+    private function stream_refunds_hpos($sync_type = 'full', $since = null, $from_id = 0) {
         $count = 0;
-        $last_id = PHP_INT_MAX;
+        $last_id = (int) $from_id;
         $orders_table = $this->wpdb->prefix . 'wc_orders';
 
         $since_where = '';
@@ -1408,8 +1420,8 @@ class Fullmetrix_Fast_Stream_Exporter {
                     FROM %i
                     WHERE type = 'shop_order_refund'
                     " . $since_where . "
-                    AND id < %d
-                    ORDER BY id DESC
+                    AND id > %d
+                    ORDER BY id ASC
                     LIMIT %d",
                     $orders_table, $last_id, $this->per_page
                 )
@@ -1417,8 +1429,11 @@ class Fullmetrix_Fast_Stream_Exporter {
 
             if ($rows === null && $this->wpdb->last_error) {
                 $this->send_line(array('type' => 'error', 'entity' => 'refunds', 'message' => 'SQL error: ' . $this->wpdb->last_error));
-                $last_id = $this->find_next_id_desc($orders_table, 'id', $last_id, " AND type = 'shop_order_refund'");
-                if ($last_id <= 0) break;
+                $last_id = $this->find_next_id_asc($orders_table, 'id', $last_id, " AND type = 'shop_order_refund'");
+                // `find_next_id_asc` rend PHP_INT_MAX quand la table est epuisee, et
+                // 0 n'est plus une sentinelle depuis le passage en parcours croissant :
+                // sans ce test la boucle repart indefiniment sur une base injoignable.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) {
@@ -1449,6 +1464,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'refund',
+                    '_cursor' => $rid,
                     'data' => array(
                         'id' => $rid,
                         'parent_id' => (int) $row->parent_order_id,
@@ -1476,9 +1492,9 @@ class Fullmetrix_Fast_Stream_Exporter {
         return $count;
     }
 
-    private function stream_refunds_legacy($sync_type = 'full', $since = null) {
+    private function stream_refunds_legacy($sync_type = 'full', $since = null, $from_id = 0) {
         $count = 0;
-        $last_id = PHP_INT_MAX;
+        $last_id = (int) $from_id;
 
         $since_where = '';
         if ($sync_type === 'incremental' && $since) {
@@ -1493,8 +1509,8 @@ class Fullmetrix_Fast_Stream_Exporter {
                     FROM %i
                     WHERE post_type = 'shop_order_refund'
                     " . $since_where . "
-                    AND ID < %d
-                    ORDER BY ID DESC
+                    AND ID > %d
+                    ORDER BY ID ASC
                     LIMIT %d",
                     $this->wpdb->posts, $last_id, $this->per_page
                 )
@@ -1502,8 +1518,11 @@ class Fullmetrix_Fast_Stream_Exporter {
 
             if ($rows === null && $this->wpdb->last_error) {
                 $this->send_line(array('type' => 'error', 'entity' => 'refunds', 'message' => 'SQL error: ' . $this->wpdb->last_error));
-                $last_id = $this->find_next_id_desc($this->wpdb->posts, 'ID', $last_id, " AND post_type = 'shop_order_refund'");
-                if ($last_id <= 0) break;
+                $last_id = $this->find_next_id_asc($this->wpdb->posts, 'ID', $last_id, " AND post_type = 'shop_order_refund'");
+                // `find_next_id_asc` rend PHP_INT_MAX quand la table est epuisee, et
+                // 0 n'est plus une sentinelle depuis le passage en parcours croissant :
+                // sans ce test la boucle repart indefiniment sur une base injoignable.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) {
@@ -1532,6 +1551,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'refund',
+                    '_cursor' => $rid,
                     'data' => array(
                         'id' => $rid,
                         'parent_id' => (int) $row->post_parent,
@@ -1561,9 +1581,9 @@ class Fullmetrix_Fast_Stream_Exporter {
 
     // ─── CUSTOMERS ────────────────────────────────────────────────────
 
-    private function stream_customers_fast($sync_type = 'full', $since = null) {
+    private function stream_customers_fast($sync_type = 'full', $since = null, $from_id = 0) {
         $count = 0;
-        $last_id = 0;
+        $last_id = (int) $from_id;
 
         $since_where = '';
         if ($sync_type === 'incremental' && $since) {
@@ -1587,6 +1607,8 @@ class Fullmetrix_Fast_Stream_Exporter {
             if ($rows === null && $this->wpdb->last_error) {
                 $this->send_line(array('type' => 'error', 'entity' => 'customers', 'message' => 'SQL error: ' . $this->wpdb->last_error));
                 $last_id = $this->find_next_id_asc($this->wpdb->users, 'ID', $last_id);
+                // Base injoignable : sans sortie, la meme requete repartirait sans fin.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) {
@@ -1622,6 +1644,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'customer',
+                    '_cursor' => $uid,
                     'data' => array(
                         'id' => $uid,
                         'email' => $row->user_email,
@@ -1757,9 +1780,9 @@ class Fullmetrix_Fast_Stream_Exporter {
 
     // ─── PRODUCTS ─────────────────────────────────────────────────────
 
-    private function stream_products_fast($sync_type = 'full', $since = null) {
+    private function stream_products_fast($sync_type = 'full', $since = null, $from_id = 0) {
         $count = 0;
-        $last_id = 0;
+        $last_id = (int) $from_id;
 
         $since_where = '';
         if ($sync_type === 'incremental' && $since) {
@@ -1787,6 +1810,8 @@ class Fullmetrix_Fast_Stream_Exporter {
             if ($rows === null && $this->wpdb->last_error) {
                 $this->send_line(array('type' => 'error', 'entity' => 'products', 'message' => 'SQL error: ' . $this->wpdb->last_error));
                 $last_id = $this->find_next_id_asc($this->wpdb->posts, 'ID', $last_id, " AND post_type IN ('product','product_variation')");
+                // Base injoignable : sans sortie, la meme requete repartirait sans fin.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) {
@@ -1857,6 +1882,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'product',
+                    '_cursor' => $product_id,
                     'data' => array(
                         'id' => $product_id,
                         'name' => $row->post_title,
@@ -2070,9 +2096,9 @@ class Fullmetrix_Fast_Stream_Exporter {
 
     // ─── CATEGORIES ───────────────────────────────────────────────────
 
-    private function stream_categories_fast() {
+    private function stream_categories_fast($from_id = 0) {
         $count = 0;
-        $last_id = 0;
+        $last_id = (int) $from_id;
 
         do {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
@@ -2092,6 +2118,8 @@ class Fullmetrix_Fast_Stream_Exporter {
             if ($rows === null && $this->wpdb->last_error) {
                 $this->send_line(array('type' => 'error', 'entity' => 'categories', 'message' => 'SQL error: ' . $this->wpdb->last_error));
                 $last_id = $this->find_next_id_asc($this->wpdb->terms, 'term_id', $last_id);
+                // Base injoignable : sans sortie, la meme requete repartirait sans fin.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) {
@@ -2106,6 +2134,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'category',
+                    '_cursor' => $term_id,
                     'data' => array(
                         'id' => $term_id,
                         'name' => $row->name,
@@ -2162,9 +2191,9 @@ class Fullmetrix_Fast_Stream_Exporter {
 
     // ─── COUPONS ──────────────────────────────────────────────────────
 
-    private function stream_coupons_fast($sync_type = 'full', $since = null) {
+    private function stream_coupons_fast($sync_type = 'full', $since = null, $from_id = 0) {
         $count = 0;
-        $last_id = 0;
+        $last_id = (int) $from_id;
 
         $since_where = '';
         if ($sync_type === 'incremental' && $since) {
@@ -2189,6 +2218,8 @@ class Fullmetrix_Fast_Stream_Exporter {
             if ($rows === null && $this->wpdb->last_error) {
                 $this->send_line(array('type' => 'error', 'entity' => 'coupons', 'message' => 'SQL error: ' . $this->wpdb->last_error));
                 $last_id = $this->find_next_id_asc($this->wpdb->posts, 'ID', $last_id, " AND post_type = 'shop_coupon'");
+                // Base injoignable : sans sortie, la meme requete repartirait sans fin.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) {
@@ -2223,6 +2254,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'coupon',
+                    '_cursor' => $coupon_id,
                     'data' => array(
                         'id' => $coupon_id,
                         'code' => $row->code,
@@ -2269,17 +2301,17 @@ class Fullmetrix_Fast_Stream_Exporter {
 
     // ─── SUBSCRIPTIONS ───────────────────────────────────────────────
 
-    private function stream_subscriptions_fast($sync_type = 'full', $since = null) {
+    private function stream_subscriptions_fast($sync_type = 'full', $since = null, $from_id = 0) {
         if ($this->has_hpos) {
             try {
-                $count = $this->stream_subscriptions_hpos($sync_type, $since);
+                $count = $this->stream_subscriptions_hpos($sync_type, $since, $from_id);
                 if ($this->wpdb->last_error) {
                     $this->send_line(array(
                         'type' => 'warning',
                         'message' => 'HPOS subscriptions error, falling back to legacy',
                         'error' => $this->wpdb->last_error,
                     ));
-                    return $this->stream_subscriptions_legacy($sync_type, $since);
+                    return $this->stream_subscriptions_legacy($sync_type, $since, $from_id);
                 }
                 return $count;
             } catch (Exception $e) {
@@ -2288,22 +2320,22 @@ class Fullmetrix_Fast_Stream_Exporter {
                     'message' => 'HPOS subscriptions exception, falling back to legacy',
                     'error' => $e->getMessage(),
                 ));
-                return $this->stream_subscriptions_legacy($sync_type, $since);
+                return $this->stream_subscriptions_legacy($sync_type, $since, $from_id);
             } catch (Error $e) {
                 $this->send_line(array(
                     'type' => 'warning',
                     'message' => 'HPOS subscriptions fatal error, falling back to legacy',
                     'error' => $e->getMessage(),
                 ));
-                return $this->stream_subscriptions_legacy($sync_type, $since);
+                return $this->stream_subscriptions_legacy($sync_type, $since, $from_id);
             }
         }
-        return $this->stream_subscriptions_legacy($sync_type, $since);
+        return $this->stream_subscriptions_legacy($sync_type, $since, $from_id);
     }
 
-    private function stream_subscriptions_hpos($sync_type, $since) {
+    private function stream_subscriptions_hpos($sync_type, $since, $from_id = 0) {
         $count = 0;
-        $last_id = PHP_INT_MAX;
+        $last_id = (int) $from_id;
         $batch_size = $this->orders_per_page;
         $orders_table = $this->wpdb->prefix . 'wc_orders';
         $addresses_table = $this->wpdb->prefix . 'wc_order_addresses';
@@ -2355,8 +2387,8 @@ class Fullmetrix_Fast_Stream_Exporter {
                     LEFT JOIN %i op ON o.id = op.order_id
                     LEFT JOIN %i ba ON o.id = ba.order_id AND ba.address_type = 'billing'
                     LEFT JOIN %i sa ON o.id = sa.order_id AND sa.address_type = 'shipping'
-                    " . $base_where . " AND o.id < %d
-                    ORDER BY o.id DESC
+                    " . $base_where . " AND o.id > %d
+                    ORDER BY o.id ASC
                     LIMIT %d",
                     $orders_table, $op_table, $addresses_table, $addresses_table,
                     $last_id, $batch_size
@@ -2365,8 +2397,11 @@ class Fullmetrix_Fast_Stream_Exporter {
 
             if ($rows === null && $this->wpdb->last_error) {
                 $this->send_line(array('type' => 'error', 'entity' => 'subscriptions', 'message' => 'SQL error: ' . $this->wpdb->last_error));
-                $last_id = $this->find_next_id_desc($orders_table, 'id', $last_id, " AND type = 'shop_subscription'");
-                if ($last_id <= 0) break;
+                $last_id = $this->find_next_id_asc($orders_table, 'id', $last_id, " AND type = 'shop_subscription'");
+                // `find_next_id_asc` rend PHP_INT_MAX quand la table est epuisee, et
+                // 0 n'est plus une sentinelle depuis le passage en parcours croissant :
+                // sans ce test la boucle repart indefiniment sur une base injoignable.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) break;
@@ -2384,6 +2419,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'subscription',
+                    '_cursor' => $sub_id,
                     'data' => array(
                         'id' => $sub_id,
                         'number' => (string) $sub_id,
@@ -2464,9 +2500,9 @@ class Fullmetrix_Fast_Stream_Exporter {
         return $count;
     }
 
-    private function stream_subscriptions_legacy($sync_type, $since) {
+    private function stream_subscriptions_legacy($sync_type, $since, $from_id = 0) {
         $count = 0;
-        $last_id = PHP_INT_MAX;
+        $last_id = (int) $from_id;
         $batch_size = $this->orders_per_page;
 
         $base_where = "WHERE p.post_type = 'shop_subscription' AND p.post_status NOT IN ('trash', 'auto-draft')";
@@ -2494,8 +2530,8 @@ class Fullmetrix_Fast_Stream_Exporter {
                 $this->wpdb->prepare(
                     "SELECT p.ID, p.post_status, p.post_date_gmt, p.post_modified_gmt
                     FROM %i p
-                    " . $base_where . " AND p.ID < %d
-                    ORDER BY p.ID DESC
+                    " . $base_where . " AND p.ID > %d
+                    ORDER BY p.ID ASC
                     LIMIT %d",
                     $this->wpdb->posts, $last_id, $batch_size
                 )
@@ -2503,8 +2539,11 @@ class Fullmetrix_Fast_Stream_Exporter {
 
             if ($rows === null && $this->wpdb->last_error) {
                 $this->send_line(array('type' => 'error', 'entity' => 'subscriptions', 'message' => 'SQL error: ' . $this->wpdb->last_error));
-                $last_id = $this->find_next_id_desc($this->wpdb->posts, 'ID', $last_id, " AND post_type = 'shop_subscription'");
-                if ($last_id <= 0) break;
+                $last_id = $this->find_next_id_asc($this->wpdb->posts, 'ID', $last_id, " AND post_type = 'shop_subscription'");
+                // `find_next_id_asc` rend PHP_INT_MAX quand la table est epuisee, et
+                // 0 n'est plus une sentinelle depuis le passage en parcours croissant :
+                // sans ce test la boucle repart indefiniment sur une base injoignable.
+                if ($last_id <= 0 || $last_id === PHP_INT_MAX) break;
                 continue;
             }
             if (empty($rows)) break;
@@ -2534,6 +2573,7 @@ class Fullmetrix_Fast_Stream_Exporter {
 
                 $this->send_line(array(
                     'type' => 'subscription',
+                    '_cursor' => $sub_id,
                     'data' => array(
                         'id' => $sub_id,
                         'number' => (string) $sub_id,
@@ -2758,18 +2798,6 @@ class Fullmetrix_Fast_Stream_Exporter {
      * For DESC order (orders/refunds/subscriptions): find MAX(id) < current_last_id
      * For ASC order (customers/products/categories/coupons): find MIN(id) > current_last_id
      */
-    private function find_next_id_desc($table, $id_column, $before_id, $extra_where = '') {
-        $safe_column = esc_sql($id_column);
-        $safe_table = esc_sql($table);
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
-        $row = $this->wpdb->get_var(
-            $this->wpdb->prepare(
-                "SELECT MAX({$safe_column}) FROM {$safe_table} WHERE {$safe_column} < %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-                $before_id
-            ) . $extra_where
-        );
-        return $row !== null ? (int) $row + 1 : 0;
-    }
 
     private function find_next_id_asc($table, $id_column, $after_id, $extra_where = '') {
         $safe_column = esc_sql($id_column);

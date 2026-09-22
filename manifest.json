@@ -1,5 +1,5 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "minimumRequired": "1.0.0",
-  "changelog": "Adds displayed tax-inclusive prices for products, variations and order lines to support accurate price history."
+  "changelog": "L'import complet reprend exactement là où il s'est arrêté quand le serveur de la boutique coupe une réponse trop volumineuse, au lieu de tout recommencer et de retomber sur la même coupure."
 }

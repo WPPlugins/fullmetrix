@@ -4,7 +4,7 @@ Tags: woocommerce, woocommerce analytics, woocommerce reports, ecommerce analyti
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.8.0
+Stable tag: 1.9.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -134,6 +134,11 @@ The plugin connects your WooCommerce store to the Fullmetrix service at [fullmet
 9. Top sellers across products, variations and categories
 
 == Changelog ==
+
+= 1.9.0 =
+* Fixed: a full import now resumes exactly where it stopped when the store server truncates an oversized response, instead of restarting and hitting the same cut
+* Fixed: orders, refunds and subscriptions are exported in ascending id order, aligned with every other entity
+* Fixed: a lost database connection no longer loops an export indefinitely
 
 = 1.6.3 =
 * Added: displayed customer prices, regular prices and sale prices are included for products and variations

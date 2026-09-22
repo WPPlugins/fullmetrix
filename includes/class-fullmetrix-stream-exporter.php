@@ -8,7 +8,7 @@ class Fullmetrix_Stream_Exporter {
     private $per_page = 1000;
     private $image_url_cache = array();
 
-    public function stream_all($sync_type = 'full', $since = null) {
+    public function stream_all($sync_type = 'full', $since = null, $from_id = 0) {
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
         @set_time_limit(0);
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
@@ -44,7 +44,7 @@ class Fullmetrix_Stream_Exporter {
         exit;
     }
 
-    public function stream_orders_only($sync_type = 'full', $since = null) {
+    public function stream_orders_only($sync_type = 'full', $since = null, $from_id = 0) {
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged
         @set_time_limit(0);
         // phpcs:ignore Squiz.PHP.DiscouragedFunctions.Discouraged, WordPress.PHP.NoSilencedErrors.Discouraged

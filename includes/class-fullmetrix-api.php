@@ -414,6 +414,7 @@ class Fullmetrix_API {
             $type = $request->get_param('type') ?: 'all';
             $sync_type = $request->get_param('sync_type') ?: 'full';
             $since = $request->get_param('since');
+            $from_id = max(0, (int) $request->get_param('from_id'));
             $mode = $request->get_param('mode') ?: 'fast';
 
             self::track_sync_start($type, $sync_type);
@@ -427,9 +428,9 @@ class Fullmetrix_API {
             }
 
             if ($type === 'orders') {
-                $exporter->stream_orders_only($sync_type, $since);
+                $exporter->stream_orders_only($sync_type, $since, $from_id);
             } else {
-                $exporter->stream_all($sync_type, $since);
+                $exporter->stream_all($sync_type, $since, $from_id);
             }
         } catch (Exception $e) {
             delete_transient('fullmetrix_sync_in_progress');
@@ -453,6 +454,7 @@ class Fullmetrix_API {
             $entity = $request->get_param('entity');
             $sync_type = $request->get_param('sync_type') ?: 'full';
             $since = $request->get_param('since');
+            $from_id = max(0, (int) $request->get_param('from_id'));
 
             $valid_entities = array('orders', 'customers', 'products', 'categories', 'coupons', 'refunds', 'carts', 'subscriptions');
             if (!in_array($entity, $valid_entities, true)) {
@@ -467,7 +469,7 @@ class Fullmetrix_API {
 
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-fast-stream-exporter.php';
             $exporter = new Fullmetrix_Fast_Stream_Exporter();
-            $exporter->stream_entity($entity, $sync_type, $since);
+            $exporter->stream_entity($entity, $sync_type, $since, $from_id);
         } catch (Exception $e) {
             delete_transient('fullmetrix_sync_in_progress');
             return new WP_Error(
