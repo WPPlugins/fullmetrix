@@ -4,7 +4,7 @@ Tags: woocommerce, woocommerce analytics, woocommerce reports, ecommerce analyti
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.9.0
+Stable tag: 1.10.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -135,6 +135,24 @@ The plugin connects your WooCommerce store to the Fullmetrix service at [fullmet
 
 == Changelog ==
 
+= 1.10.0 =
+* Improved: order, product, customer and coupon updates are sent to Fullmetrix in the background through Action Scheduler instead of during the shopper's request
+* Improved: every call to Fullmetrix uses a short timeout and a circuit breaker that pauses calls for 5 minutes after repeated failures, with separate breakers for storefront calls, cart recovery links and background jobs
+* Improved: background updates that cannot reach Fullmetrix are retried later instead of being dropped
+* Improved: the plugin settings keep their last valid copy during an outage, a failed refresh is retried after 10 minutes and times out after 2 seconds, and the settings are cleared when the store is disconnected
+* Improved: server cart events are sent after the page has been delivered to the shopper
+* Improved: checkout consent is signed and sent in the background through Action Scheduler, and retried until Fullmetrix confirms it, so a consent given during an outage is no longer lost
+* Fixed: a free gift coupon whose gift is out of stock no longer adds a stock error that blocked the checkout
+* Fixed: the Blocks checkout no longer saves the order a second time and no longer sends consent on each draft update
+* Fixed: displayed product prices sent to Fullmetrix are always computed for the store address, whoever triggers the update
+* Fixed: order storage detection no longer counts every order when WooCommerce reports the storage in use
+* Added: Fullmetrix can switch off webhooks, server cart events, checkout consent and free gift additions remotely
+
+= 1.9.1 =
+* Fixed: stores that switched back from HPOS to WordPress posts storage export their new orders again, the exporter now follows the order storage selected in WooCommerce
+* Fixed: variable, grouped and external products are exported with their real product type instead of simple
+* Fixed: store counts exclude checkout drafts and auto-draft products, matching the exported data
+
 = 1.9.0 =
 * Fixed: a full import now resumes exactly where it stopped when the store server truncates an oversized response, instead of restarting and hitting the same cut
 * Fixed: orders, refunds and subscriptions are exported in ascending id order, aligned with every other entity
@@ -239,6 +257,12 @@ All communications use HTTPS and are authenticated with HMAC-SHA256 signatures. 
 This plugin connects your WooCommerce store to the Fullmetrix service ([fullmetrix.com](https://fullmetrix.com)). See the "External services" section above for full details on data transmission. See the [Fullmetrix Privacy Policy](https://fullmetrix.com/privacy) for more details.
 
 == Upgrade Notice ==
+
+= 1.10.0 =
+Store updates are now sent in the background and every call to Fullmetrix is time-limited, so the plugin cannot slow down your storefront. A full re-sync runs automatically after the update.
+
+= 1.9.1 =
+Stores that moved back from HPOS to WordPress posts storage export their new orders again, and product types are exported correctly. A full re-sync runs automatically after the update.
 
 = 1.3.0 =
 Adds a native marketing consent checkbox on the WooCommerce checkout (classic and Blocks).

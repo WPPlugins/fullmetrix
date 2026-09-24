@@ -1,5 +1,5 @@
 {
-  "version": "1.9.0",
+  "version": "1.10.0",
   "minimumRequired": "1.0.0",
-  "changelog": "L'import complet reprend exactement là où il s'est arrêté quand le serveur de la boutique coupe une réponse trop volumineuse, au lieu de tout recommencer et de retomber sur la même coupure."
+  "changelog": "Le module ne peut plus ralentir la boutique : les mises à jour partent en tâche de fond, chaque appel vers Fullmetrix est borné par un délai court et un disjoncteur, la configuration garde sa dernière version valide, et le coupon cadeau ne bloque plus le paiement quand le cadeau est en rupture."
 }

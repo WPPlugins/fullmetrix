@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Fullmetrix Reporting, Analytics & Marketing for WooCommerce
  * Description: Connect your WooCommerce store to Fullmetrix to sync your orders, customers, and products.
- * Version: 1.9.0
+ * Version: 1.10.0
  * Author: Fullmetrix
  * Author URI: https://fullmetrix.com
  * License: GPL v2 or later
@@ -18,12 +18,15 @@
 
 defined('ABSPATH') || exit;
 
-define('FULLMETRIX_VERSION', '1.9.0');
+define('FULLMETRIX_VERSION', '1.10.0');
 define('FULLMETRIX_CART_PARAM', 'fm_cart_id');
 define('FULLMETRIX_CART_MAX_ITEMS', 25);
 define('FULLMETRIX_CART_RESOLVE_TIMEOUT', 1.5);
-define('FULLMETRIX_CART_RESOLVE_FAILURES', 3);
-define('FULLMETRIX_CART_RESOLVE_DOWN_TTL', 60);
+define('FULLMETRIX_CONFIG_TTL', 300);
+define('FULLMETRIX_CONFIG_TIMEOUT', 2);
+define('FULLMETRIX_CONFIG_RETRY_TTL', 600);
+define('FULLMETRIX_CONFIG_REFRESH_LOCK_TTL', 30);
+define('FULLMETRIX_CONFIG_LAST_OPTION', 'fullmetrix_plugin_config_last');
 define('FULLMETRIX_PLUGIN_FILE', __FILE__);
 define('FULLMETRIX_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('FULLMETRIX_API_BASE', get_option('fullmetrix_api_base', 'https://fullmetrix.com/api/plugin'));
@@ -47,6 +50,7 @@ if (!class_exists('Fullmetrix_Connector')) {
         }
 
         private function includes() {
+            require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-http.php';
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-admin.php';
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-api.php';
             require_once FULLMETRIX_PLUGIN_DIR . 'includes/class-fullmetrix-fast-exporter.php';
@@ -74,6 +78,7 @@ if (!class_exists('Fullmetrix_Connector')) {
             register_deactivation_hook(__FILE__, array($this, 'on_deactivation'));
 
             Fullmetrix_Webhook_Sender::init();
+            Fullmetrix_Checkout_Consent::register_jobs();
             Fullmetrix_Gift_Coupon::init();
 
             if (self::is_configured() && !is_admin()) {
@@ -122,6 +127,8 @@ if (!class_exists('Fullmetrix_Connector')) {
         }
 
         public function on_deactivation() {
+            Fullmetrix_Webhook_Sender::unschedule_all();
+            Fullmetrix_Checkout_Consent::unschedule_all();
         }
 
         private function maybe_upgrade() {
@@ -131,11 +138,11 @@ if (!class_exists('Fullmetrix_Connector')) {
             }
 
             update_option('fullmetrix_plugin_version', FULLMETRIX_VERSION, false);
+            add_option(FULLMETRIX_CONFIG_LAST_OPTION, array(), '', true);
+            Fullmetrix_Http::install();
+            Fullmetrix_Webhook_Sender::install();
         }
 
-        /**
-         * Get cached plugin config from Fullmetrix API (cached 5 min)
-         */
         public static function get_cached_config() {
             $cached = get_transient('fullmetrix_plugin_config');
             if ($cached !== false) {
@@ -148,25 +155,59 @@ if (!class_exists('Fullmetrix_Connector')) {
                 return null;
             }
 
+            $last = self::get_last_config();
+            if (get_transient('fullmetrix_plugin_config_retry') !== false) {
+                return $last;
+            }
+
+            if ($last !== null) {
+                set_transient('fullmetrix_plugin_config_retry', 1, FULLMETRIX_CONFIG_REFRESH_LOCK_TTL);
+            }
+
             $headers = Fullmetrix_Security::create_signed_headers($secret, $code, '');
             $headers['X-Fullmetrix-Plugin-Version'] = FULLMETRIX_VERSION;
 
-            $response = wp_remote_get(FULLMETRIX_API_BASE . '/config', array(
+            $response = Fullmetrix_Http::request('GET', FULLMETRIX_API_BASE . '/config', array(
                 'headers' => $headers,
-                'timeout' => 5,
-            ));
+            ), FULLMETRIX_CONFIG_TIMEOUT);
 
-            if (is_wp_error($response) || wp_remote_retrieve_response_code($response) !== 200) {
+            $status = $response !== null && !is_wp_error($response) ? (int) wp_remote_retrieve_response_code($response) : 0;
+            $config = $status === 200 ? json_decode(wp_remote_retrieve_body($response), true) : null;
+
+            if ($status === 401 || $status === 404) {
+                update_option(FULLMETRIX_CONFIG_LAST_OPTION, array(), true);
+                set_transient('fullmetrix_plugin_config_retry', 1, FULLMETRIX_CONFIG_RETRY_TTL);
                 return null;
             }
 
-            $config = json_decode(wp_remote_retrieve_body($response), true);
             if (!is_array($config)) {
-                return null;
+                set_transient('fullmetrix_plugin_config_retry', 1, FULLMETRIX_CONFIG_RETRY_TTL);
+                return $last;
             }
 
-            set_transient('fullmetrix_plugin_config', $config, 300);
+            set_transient('fullmetrix_plugin_config', $config, FULLMETRIX_CONFIG_TTL);
+            update_option(FULLMETRIX_CONFIG_LAST_OPTION, $config, true);
             return $config;
+        }
+
+        public static function forget_config() {
+            delete_transient('fullmetrix_plugin_config');
+            delete_transient('fullmetrix_plugin_config_retry');
+            update_option(FULLMETRIX_CONFIG_LAST_OPTION, array(), true);
+        }
+
+        private static function get_last_config() {
+            $last = get_option(FULLMETRIX_CONFIG_LAST_OPTION);
+            return is_array($last) && !empty($last) ? $last : null;
+        }
+
+        public static function feature_enabled($name) {
+            $config = self::get_last_config();
+            if ($config === null || !isset($config['features']) || !is_array($config['features'])) {
+                return true;
+            }
+
+            return !array_key_exists($name, $config['features']) || $config['features'][$name] !== false;
         }
 
         /**
@@ -286,26 +327,10 @@ if (!class_exists('Fullmetrix_Connector')) {
             return $data;
         }
 
-        private static function record_resolve_failure() {
-            $failures = (int) get_transient('fullmetrix_cart_resolve_failures') + 1;
-
-            if ($failures >= FULLMETRIX_CART_RESOLVE_FAILURES) {
-                set_transient('fullmetrix_cart_resolve_down', 1, FULLMETRIX_CART_RESOLVE_DOWN_TTL);
-                delete_transient('fullmetrix_cart_resolve_failures');
-                return;
-            }
-
-            set_transient('fullmetrix_cart_resolve_failures', $failures, FULLMETRIX_CART_RESOLVE_DOWN_TTL);
-        }
-
         private static function resolve_cart_link($link_id) {
             $secret = get_option('fullmetrix_connection_secret', '');
             $code = get_option('fullmetrix_connection_code', '');
             if (empty($secret) || empty($code)) {
-                return null;
-            }
-
-            if (get_transient('fullmetrix_cart_resolve_down') !== false) {
                 return null;
             }
 
@@ -314,26 +339,17 @@ if (!class_exists('Fullmetrix_Connector')) {
             $headers['Content-Type'] = 'application/json';
             $headers['X-Fullmetrix-Plugin-Version'] = FULLMETRIX_VERSION;
 
-            $response = wp_remote_post(FULLMETRIX_API_BASE . '/cart/resolve', array(
+            $response = Fullmetrix_Http::request('POST', FULLMETRIX_API_BASE . '/cart/resolve', array(
                 'headers' => $headers,
                 'body'    => $body,
-                'timeout' => FULLMETRIX_CART_RESOLVE_TIMEOUT,
                 'redirection' => 0,
-            ));
+            ), FULLMETRIX_CART_RESOLVE_TIMEOUT, Fullmetrix_Http::CART);
 
-            if (is_wp_error($response)) {
-                self::record_resolve_failure();
+            if ($response === null || is_wp_error($response)) {
                 return null;
             }
 
-            $status = wp_remote_retrieve_response_code($response);
-            if ($status >= 500) {
-                self::record_resolve_failure();
-                return null;
-            }
-
-            delete_transient('fullmetrix_cart_resolve_failures');
-            if ($status !== 200) {
+            if ((int) wp_remote_retrieve_response_code($response) !== 200) {
                 return null;
             }
 

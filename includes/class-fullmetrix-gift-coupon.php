@@ -9,9 +9,13 @@ if (!class_exists('Fullmetrix_Gift_Coupon')) {
         const META_KEY = '_fullmetrix_gift_product';
         const CART_ITEM_FLAG = '_fullmetrix_gift_added';
 
+        private static $attempted = array();
+
         public static function init() {
-            add_filter('woocommerce_coupon_is_valid', array(__CLASS__, 'ensure_gift_before_validation'), 10, 3);
-            add_action('woocommerce_applied_coupon', array(__CLASS__, 'on_coupon_applied'), 20, 1);
+            if (Fullmetrix_Connector::feature_enabled('giftCoupon')) {
+                add_filter('woocommerce_coupon_is_valid', array(__CLASS__, 'ensure_gift_before_validation'), 10, 3);
+                add_action('woocommerce_applied_coupon', array(__CLASS__, 'on_coupon_applied'), 20, 1);
+            }
             add_action('woocommerce_removed_coupon', array(__CLASS__, 'on_coupon_removed'), 20, 1);
             add_filter('woocommerce_coupon_get_discount_amount', array(__CLASS__, 'restrict_discount_to_flagged_items'), 10, 5);
             add_filter('woocommerce_cart_item_quantity', array(__CLASS__, 'lock_gift_quantity_input'), 10, 3);
@@ -72,6 +76,12 @@ if (!class_exists('Fullmetrix_Gift_Coupon')) {
                     }
                 }
 
+                if (isset(self::$attempted[$gift_id])) return false;
+                self::$attempted[$gift_id] = true;
+
+                if (!self::has_stock_for_gift($product, $cart)) return false;
+
+                $notices = function_exists('wc_get_notices') ? wc_get_notices() : null;
                 $cart_item_data = array(self::CART_ITEM_FLAG => true);
                 if (method_exists($product, 'is_type') && $product->is_type('variation')) {
                     $parent_id = method_exists($product, 'get_parent_id') ? (int) $product->get_parent_id() : 0;
@@ -79,15 +89,35 @@ if (!class_exists('Fullmetrix_Gift_Coupon')) {
                     $variation_attrs = method_exists($product, 'get_variation_attributes')
                         ? $product->get_variation_attributes()
                         : array();
-                    return (bool) $cart->add_to_cart($parent_id, 1, $gift_id, $variation_attrs, $cart_item_data);
+                    $added = (bool) $cart->add_to_cart($parent_id, 1, $gift_id, $variation_attrs, $cart_item_data);
+                } else {
+                    $added = (bool) $cart->add_to_cart($gift_id, 1, 0, array(), $cart_item_data);
                 }
-                return (bool) $cart->add_to_cart($gift_id, 1, 0, array(), $cart_item_data);
+                if (!$added && is_array($notices) && function_exists('wc_set_notices')) {
+                    wc_set_notices($notices);
+                }
+                return $added;
             } catch (\Throwable $e) {
                 if (class_exists('Fullmetrix_Logger')) {
                     Fullmetrix_Logger::log('gift_coupon_add_error', $e->getMessage());
                 }
                 return false;
             }
+        }
+
+        private static function has_stock_for_gift($product, $cart) {
+            if (method_exists($product, 'is_in_stock') && !$product->is_in_stock()) return false;
+            if (!method_exists($product, 'managing_stock') || !$product->managing_stock()) return true;
+            if (method_exists($product, 'backorders_allowed') && $product->backorders_allowed()) return true;
+            if (!method_exists($product, 'has_enough_stock')) return true;
+
+            $in_cart = 0;
+            if (method_exists($product, 'get_stock_managed_by_id') && method_exists($cart, 'get_cart_item_quantities')) {
+                $quantities = $cart->get_cart_item_quantities();
+                $stock_id = $product->get_stock_managed_by_id();
+                $in_cart = isset($quantities[$stock_id]) ? (int) $quantities[$stock_id] : 0;
+            }
+            return $product->has_enough_stock($in_cart + 1);
         }
 
         public static function restrict_discount_to_flagged_items($discount, $discounting_amount, $cart_item, $single, $coupon) {

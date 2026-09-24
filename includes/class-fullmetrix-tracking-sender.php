@@ -4,14 +4,14 @@ defined('ABSPATH') || exit;
 class Fullmetrix_Tracking_Sender {
 
     private static $events = array();
-    private static $shutdown_registered = false;
+    private static $flush_scheduled = false;
 
     public static function init() {
         if (is_admin()) {
             return;
         }
 
-        if (!Fullmetrix_Connector::is_configured()) {
+        if (!Fullmetrix_Connector::is_configured() || !Fullmetrix_Connector::feature_enabled('serverEvents')) {
             return;
         }
 
@@ -22,7 +22,15 @@ class Fullmetrix_Tracking_Sender {
         add_action('woocommerce_checkout_order_processed', array(__CLASS__, 'on_checkout_processed'), 20, 3);
     }
 
-    public static function on_add_to_cart($cart_item_key, $product_id, $quantity, $variation_id, $variation, $cart_item_data) {
+    public static function on_add_to_cart($cart_item_key = null, $product_id = 0, $quantity = 1, $variation_id = 0, $variation = null, $cart_item_data = null) {
+        try {
+            self::track_add_to_cart($product_id, $quantity, $variation_id);
+        } catch (\Throwable $e) {
+            return;
+        }
+    }
+
+    private static function track_add_to_cart($product_id, $quantity, $variation_id) {
         $product = wc_get_product($variation_id ? $variation_id : $product_id);
         if (!$product) {
             return;
@@ -46,8 +54,16 @@ class Fullmetrix_Tracking_Sender {
         ));
     }
 
-    public static function on_cart_item_removed($cart_item_key, $cart) {
-        $removed = isset($cart->removed_cart_contents[$cart_item_key]) ? $cart->removed_cart_contents[$cart_item_key] : null;
+    public static function on_cart_item_removed($cart_item_key = null, $cart = null) {
+        try {
+            self::track_cart_item_removed($cart_item_key, $cart);
+        } catch (\Throwable $e) {
+            return;
+        }
+    }
+
+    private static function track_cart_item_removed($cart_item_key, $cart) {
+        $removed = is_object($cart) && isset($cart->removed_cart_contents[$cart_item_key]) ? $cart->removed_cart_contents[$cart_item_key] : null;
         $removed_item = array();
         if ($removed) {
             $removed_item = array(
@@ -64,19 +80,31 @@ class Fullmetrix_Tracking_Sender {
         ));
     }
 
-    public static function on_cart_quantity_update($cart_item_key, $quantity, $old_quantity, $cart) {
-        if ($quantity === $old_quantity) {
+    public static function on_cart_quantity_update($cart_item_key = null, $quantity = null, $old_quantity = null, $cart = null) {
+        try {
+            if ($quantity === $old_quantity) {
+                return;
+            }
+
+            self::enqueue_event('cart_updated', array(
+                'cart' => self::build_wc_cart_snapshot(),
+                'source' => 'server',
+            ));
+        } catch (\Throwable $e) {
             return;
         }
-
-        self::enqueue_event('cart_updated', array(
-            'cart' => self::build_wc_cart_snapshot(),
-            'source' => 'server',
-        ));
     }
 
-    public static function on_login($user_login, $user) {
-        if (empty($user->user_email)) {
+    public static function on_login($user_login = null, $user = null) {
+        try {
+            self::track_login($user);
+        } catch (\Throwable $e) {
+            return;
+        }
+    }
+
+    private static function track_login($user) {
+        if (!is_object($user) || empty($user->user_email)) {
             return;
         }
 
@@ -98,8 +126,16 @@ class Fullmetrix_Tracking_Sender {
         self::enqueue_event('identify', array(), $contact);
     }
 
-    public static function on_checkout_processed($order_id, $posted_data, $order) {
-        if (!$order) {
+    public static function on_checkout_processed($order_id = null, $posted_data = null, $order = null) {
+        try {
+            self::track_checkout($order instanceof \WC_Order || !$order_id ? $order : wc_get_order($order_id));
+        } catch (\Throwable $e) {
+            return;
+        }
+    }
+
+    private static function track_checkout($order) {
+        if (!$order instanceof \WC_Order) {
             return;
         }
 
@@ -160,9 +196,9 @@ class Fullmetrix_Tracking_Sender {
             ),
         );
 
-        if (!self::$shutdown_registered) {
-            add_action('shutdown', array(__CLASS__, 'flush'), 5);
-            self::$shutdown_registered = true;
+        if (!self::$flush_scheduled) {
+            Fullmetrix_Http::after_response(array(__CLASS__, 'flush'));
+            self::$flush_scheduled = true;
         }
     }
 
@@ -202,23 +238,15 @@ class Fullmetrix_Tracking_Sender {
 
         $headers = Fullmetrix_Security::create_signed_headers($secret, $code, $payload);
 
-        wp_remote_post($api_url, array(
+        self::$events = array();
+
+        Fullmetrix_Http::post_now($api_url, array(
             'headers' => array_merge($headers, array(
                 'Content-Type' => 'application/json',
             )),
             'body' => $payload,
-            'timeout' => 5,
-            'blocking' => false,
             'sslverify' => true,
         ));
-
-        $summary = array();
-        foreach (self::$events as $e) {
-            $t = $e['event_type'];
-            $summary[$t] = isset($summary[$t]) ? $summary[$t] + 1 : 1;
-        }
-
-        self::$events = array();
     }
 
     private static function build_wc_cart_snapshot() {

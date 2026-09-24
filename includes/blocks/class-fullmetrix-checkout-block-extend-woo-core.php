@@ -38,7 +38,23 @@ class Fullmetrix_Checkout_Block_Extend_Woo_Core {
         );
     }
 
-    public static function persist_consent(\WC_Order $order, \WP_REST_Request $request) {
+    public static function persist_consent($order, $request = null) {
+        try {
+            self::persist_submitted_consent($order, $request);
+        } catch (\Throwable $e) {
+            return;
+        }
+    }
+
+    private static function persist_submitted_consent($order, $request) {
+        if (!$order instanceof \WC_Order || !$request instanceof \WP_REST_Request) {
+            return;
+        }
+
+        if (strtoupper($request->get_method()) !== 'POST') {
+            return;
+        }
+
         $cfg = Fullmetrix_Checkout_Consent::get_config();
         if (!$cfg) {
             return;
@@ -55,15 +71,8 @@ class Fullmetrix_Checkout_Block_Extend_Woo_Core {
         }
 
         $order->update_meta_data(Fullmetrix_Checkout_Consent::ORDER_META_KEY, $given ? 'yes' : 'no');
-        $order->update_meta_data('_fullmetrix_consent_channels', is_array($cfg['channels']) ? implode(',', $cfg['channels']) : '');
-        $order->save();
+        $order->update_meta_data(Fullmetrix_Checkout_Consent::CHANNELS_META_KEY, is_array($cfg['channels']) ? implode(',', $cfg['channels']) : '');
 
-        $email = $order->get_billing_email();
-        $phone = $order->get_billing_phone();
-        if (empty($email) && empty($phone)) {
-            return;
-        }
-
-        Fullmetrix_Checkout_Consent::forward_consent($email, $phone, $given, $cfg['channels'] ?? array());
+        Fullmetrix_Checkout_Consent::forward_order_consent($order);
     }
 }

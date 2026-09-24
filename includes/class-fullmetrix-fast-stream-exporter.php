@@ -5,6 +5,8 @@ defined('ABSPATH') || exit;
 
 class Fullmetrix_Fast_Stream_Exporter {
 
+    const TAX_LOCATION_PRIORITY = -1000;
+
     private $wpdb;
     private $related_tables_cache = array();
     private $has_hpos;
@@ -86,23 +88,32 @@ class Fullmetrix_Fast_Stream_Exporter {
 
         $hpos_tables_complete = $table_exists && $addresses_exists && $op_exists;
 
-        $hpos_order_count = 0;
-        if ($table_exists) {
+        $wc_setting_known = $wc_class_exists && $wc_exception === null;
+
+        $hpos_order_count = $wc_setting_known ? null : 0;
+        $legacy_order_count = null;
+        if ($table_exists && !$wc_setting_known) {
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
             $hpos_order_count = (int) $this->wpdb->get_var(
                 $this->wpdb->prepare("SELECT COUNT(*) FROM %i WHERE type = 'shop_order'", $orders_table)
             );
         }
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
-        $legacy_order_count = (int) $this->wpdb->get_var(
-            $this->wpdb->prepare("SELECT COUNT(*) FROM %i WHERE post_type = 'shop_order'", $posts_table)
-        );
+        if (!$wc_setting_known) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+            $legacy_order_count = (int) $this->wpdb->get_var(
+                $this->wpdb->prepare("SELECT COUNT(*) FROM %i WHERE post_type = 'shop_order'", $posts_table)
+            );
+        }
 
-        $use_hpos = $hpos_tables_complete && (($hpos_order_count > 0) || $wc_hpos_enabled);
+        $use_hpos = $wc_setting_known
+            ? $hpos_tables_complete && $wc_hpos_enabled
+            : $hpos_tables_complete && (($hpos_order_count > 0) || $wc_hpos_enabled);
 
         $decision_reason = 'Unknown';
-        if ($use_hpos) {
+        if ($wc_setting_known && !$wc_hpos_enabled) {
+            $decision_reason = 'WooCommerce stores orders in posts';
+        } elseif ($use_hpos) {
             $decision_reason = 'HPOS tables complete and orders found';
         } elseif (!$hpos_tables_complete && $table_exists) {
             $decision_reason = 'HPOS tables incomplete (addresses or operational_data missing), using legacy';
@@ -1830,6 +1841,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             $all_meta = $this->get_all_postmeta_batch($product_ids);
             $all_related = $this->related_tables_meta('product_id', $product_ids);
             $categories = $this->get_products_categories_batch($product_ids);
+            $product_types = $this->get_products_types_batch($product_ids);
             $tags = $this->get_products_tags_batch($product_ids);
             $images = $this->get_products_images_batch($product_ids, $all_meta);
             $brands = $this->get_products_brands_batch($brand_lookup_ids);
@@ -1837,7 +1849,7 @@ class Fullmetrix_Fast_Stream_Exporter {
             foreach ($rows as $row) {
                 $product_id = (int) $row->ID;
                 $meta = $all_meta[$product_id] ?? array();
-                $type = $row->post_type === 'product_variation' ? 'variation' : ($meta['_product_type'] ?? 'simple');
+                $type = $row->post_type === 'product_variation' ? 'variation' : ($product_types[$product_id] ?? 'simple');
                 $parent_id = (int) $row->post_parent;
                 $display_prices = $this->get_display_price_values(
                     $product_id,
@@ -1962,6 +1974,33 @@ class Fullmetrix_Fast_Stream_Exporter {
         }
 
         return $grouped;
+    }
+
+    private function get_products_types_batch($product_ids) {
+        if (empty($product_ids)) {
+            return array();
+        }
+
+        $placeholders = implode(',', array_fill(0, count($product_ids), '%d'));
+        // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.PreparedSQL.NotPrepared
+        $query = $this->wpdb->prepare(
+            "SELECT tr.object_id, t.slug
+             FROM %i tr
+             INNER JOIN %i tt ON tr.term_taxonomy_id = tt.term_taxonomy_id
+             INNER JOIN %i t ON tt.term_id = t.term_id
+             WHERE tr.object_id IN (" . $placeholders . ") AND tt.taxonomy = 'product_type'",
+            array_merge(array($this->wpdb->term_relationships, $this->wpdb->term_taxonomy, $this->wpdb->terms), $product_ids)
+        );
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, PluginCheck.Security.DirectDB.UnescapedDBParameter, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
+        $rows = $this->wpdb->get_results($query);
+        $types = array();
+
+        foreach ($rows as $row) {
+            $types[(int) $row->object_id] = $row->slug;
+        }
+
+        return $types;
     }
 
     private function get_products_brands_batch($product_ids) {
@@ -3175,7 +3214,8 @@ class Fullmetrix_Fast_Stream_Exporter {
         $tags = $this->get_products_tags_batch(array($product_id));
         $images = $this->get_products_images_batch(array($product_id), $all_meta);
 
-        $type = $row->post_type === 'product_variation' ? 'variation' : ($meta['_product_type'] ?? 'simple');
+        $product_types = $this->get_products_types_batch(array($product_id));
+        $type = $row->post_type === 'product_variation' ? 'variation' : ($product_types[$product_id] ?? 'simple');
         $parent_id = (int) $row->post_parent;
         $display_prices = $this->get_display_price_values(
             $product_id,
@@ -3271,11 +3311,39 @@ class Fullmetrix_Fast_Stream_Exporter {
                 : (string) round($amount, 2);
         };
 
+        $pinned = !has_filter('woocommerce_get_tax_location', array(__CLASS__, 'shop_tax_location'));
+        if ($pinned) {
+            add_filter('woocommerce_get_tax_location', array(__CLASS__, 'shop_tax_location'), self::TAX_LOCATION_PRIORITY, 3);
+        }
+
+        try {
+            return array(
+                'price' => $format($price),
+                'regular_price' => $format($regular_price),
+                'sale_price' => $format($sale_price),
+                'includes_tax' => $includes_tax,
+            );
+        } finally {
+            if ($pinned) {
+                remove_filter('woocommerce_get_tax_location', array(__CLASS__, 'shop_tax_location'), self::TAX_LOCATION_PRIORITY);
+            }
+        }
+    }
+
+    public static function shop_tax_location($location, $tax_class = '', $customer = null) {
+        $uses_base = (function_exists('wc_prices_include_tax') && wc_prices_include_tax())
+            || get_option('woocommerce_default_customer_address') === 'base'
+            || get_option('woocommerce_tax_based_on') === 'base';
+
+        if (!$uses_base || !function_exists('WC') || !WC()->countries) {
+            return array();
+        }
+
         return array(
-            'price' => $format($price),
-            'regular_price' => $format($regular_price),
-            'sale_price' => $format($sale_price),
-            'includes_tax' => $includes_tax,
+            WC()->countries->get_base_country(),
+            WC()->countries->get_base_state(),
+            WC()->countries->get_base_postcode(),
+            WC()->countries->get_base_city(),
         );
     }
 

@@ -61,6 +61,7 @@ class Fullmetrix_Admin {
             delete_option('fullmetrix_last_sync');
             delete_option('fullmetrix_export_count');
             delete_transient('fullmetrix_sync_in_progress');
+            Fullmetrix_Connector::forget_config();
             $connection_code = '';
             $is_registered = false;
             $message = __('Successfully disconnected.', 'fullmetrix');

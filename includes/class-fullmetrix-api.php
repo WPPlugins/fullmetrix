@@ -504,7 +504,7 @@ class Fullmetrix_API {
             } else {
                 // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
                 $orders = (int) $wpdb->get_var($wpdb->prepare(
-                    "SELECT COUNT(*) FROM %i WHERE post_type = 'shop_order' AND post_status NOT IN ('trash', 'draft', 'auto-draft', 'checkout-draft')",
+                    "SELECT COUNT(*) FROM %i WHERE post_type = 'shop_order' AND post_status NOT IN ('trash', 'draft', 'auto-draft', 'checkout-draft', 'wc-checkout-draft')",
                     $wpdb->posts
                 )); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
             }
@@ -517,7 +517,7 @@ class Fullmetrix_API {
 
             // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
             $products = (int) $wpdb->get_var($wpdb->prepare(
-                "SELECT COUNT(*) FROM %i WHERE post_type IN ('product', 'product_variation') AND post_status != 'trash'",
+                "SELECT COUNT(*) FROM %i WHERE post_type IN ('product', 'product_variation') AND post_status IN ('publish', 'draft', 'private')",
                 $wpdb->posts
             )); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 
@@ -650,7 +650,7 @@ class Fullmetrix_API {
                 FROM %i
                 WHERE post_type = 'shop_order'
                     AND post_modified > %s
-                    AND post_status NOT IN ('trash', 'draft', 'auto-draft', 'checkout-draft')
+                    AND post_status NOT IN ('trash', 'draft', 'auto-draft', 'checkout-draft', 'wc-checkout-draft')
                 ORDER BY post_modified_gmt DESC
                 LIMIT %d OFFSET %d",
                 $wpdb->posts, $from, $limit, $offset
@@ -722,6 +722,8 @@ class Fullmetrix_API {
         if (empty($code)) {
             return __('Connection code missing', 'fullmetrix');
         }
+
+        Fullmetrix_Connector::forget_config();
 
         $store_canonical_id = get_option('fullmetrix_store_canonical_id', '');
         if (empty($store_canonical_id)) {
