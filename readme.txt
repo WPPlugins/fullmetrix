@@ -4,7 +4,7 @@ Tags: woocommerce, woocommerce analytics, woocommerce reports, ecommerce analyti
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.10.1
+Stable tag: 1.11.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -107,7 +107,7 @@ No. All syncing happens silently in the background. Your customers will not noti
 
 = What kind of insights will I get? =
 
-Revenue trends, conversion data, top-selling products, customer lifetime value, cohort retention, abandoned cart recovery, audience segments, and much more — everything you need to make smarter marketing decisions and grow your store.
+Revenue trends, conversion data, top-selling products, customer lifetime value, cohort retention, abandoned cart recovery, audience segments, and much more: everything you need to make smarter marketing decisions and grow your store.
 
 = Can I use Fullmetrix to run ads? =
 
@@ -123,17 +123,23 @@ The plugin connects your WooCommerce store to the Fullmetrix service at [fullmet
 
 == Screenshots ==
 
-1. Dashboard overview with revenue, orders, top products and top categories
-2. Detailed sales, orders, products and customers analytics
-3. Revenue analytics with gross and net revenue breakdown
-4. Revenue by country and customer type
-5. Orders list with status, customer and value
-6. Customers list with lifetime value and order history
-7. Cohort analysis with retention curves
-8. Custom segments builder for targeted audiences
-9. Top sellers across products, variations and categories
+1. Customer journey from first ad click to order, with real ROAS
+2. Real profit per order after product, shipping and ad costs
+3. Customer segments by orders and behavior, synced to your ads
+4. Server-side orders sent to Meta, Google and TikTok Ads
+5. Every cart with its customer, products and recovery link
+6. Your key numbers delivered by email or Slack
+7. Scheduled exports to Google Sheets, Slack or email
+8. Sign-up forms that turn visitors into contacts
+9. Post-purchase survey: how did customers find you
+10. Ask your store data questions in Claude or ChatGPT
 
 == Changelog ==
+
+= 1.11.0 =
+* Security: calls from Fullmetrix are signed with the method, the exact query, a timestamp, a single-use nonce for commands and the body hash, and bound to the endpoint they target. The previous signature is refused. It can only be re-enabled from the server for an emergency, with `wp option update fullmetrix_signature_v1 1`.
+* Security: JSON answers to Fullmetrix are signed.
+* Fixed: an export query that keeps failing now stops the stream instead of reporting it complete. Related tables are read faster and without losing columns, the updated orders, products and customers listings are paged without duplicates, and coupon creation rejects invalid values.
 
 = 1.10.1 =
 * Fixed: the customer sync no longer stops on stores where many extensions link their own tables to customers
@@ -184,7 +190,7 @@ The plugin connects your WooCommerce store to the Fullmetrix service at [fullmet
 * Added: variations inherit the parent product brand
 
 = 1.4.3 =
-* Added: order line item defense — woocommerce_checkout_create_order_line_item hook forces gift line to qty=1 + total=0 even if the cart was tampered with before checkout
+* Added: order line item defense: the woocommerce_checkout_create_order_line_item hook forces gift line to qty=1 + total=0 even if the cart was tampered with before checkout
 
 = 1.4.2 =
 * Improved: Gift product line now displays at 0 EUR directly in the cart instead of full price plus a separate discount line
@@ -195,7 +201,7 @@ The plugin connects your WooCommerce store to the Fullmetrix service at [fullmet
 
 = 1.4.0 =
 * Fixed: Gift coupon now auto-adds the offered product to the cart on apply, instead of failing validation when the cart is empty
-* Added: Anti-cheat for gift coupons — gift line is locked to quantity 1, only the flagged line receives the 100% discount, manually-added copies of the same product keep their full price
+* Added: Anti-cheat for gift coupons. The gift line is locked to quantity 1, only the flagged line receives the 100% discount, manually-added copies of the same product keep their full price
 * Improved: Variation gift coupons store the variation ID directly so the correct variation is added to the cart
 
 = 1.3.0 =
@@ -236,30 +242,12 @@ The plugin connects your WooCommerce store to the Fullmetrix service at [fullmet
 
 == External services ==
 
-This plugin connects your WooCommerce store to the Fullmetrix platform ([fullmetrix.com](https://fullmetrix.com)). It relies on the following external service:
-
-= Fullmetrix API =
-
-**What it is:** Fullmetrix is an e-commerce analytics platform that aggregates and analyzes your store data.
-
-**What data is sent and when:**
-
-* **On connection (one-time):** Your store URL, plugin version, WooCommerce version, currency, timezone, and locale are sent to `https://fullmetrix.com/api/plugin/register` when you enter your connection code and click "Connect".
-* **On page load (frontend):** The plugin loads a JavaScript tracker (`t.js`) from `https://fullmetrix.com/t.js` on all public pages. This script collects anonymous visitor browsing data (page views, cart activity) and sends it to `https://fullmetrix.com/api/webhooks/events`.
-* **On configuration check:** The plugin periodically fetches its remote configuration from `https://fullmetrix.com/api/plugin/config` (cached for 5 minutes).
-* **On data sync (triggered from Fullmetrix dashboard):** Orders, customers, products, categories, coupons, refunds, and subscription data are exported to Fullmetrix when a sync is initiated.
-* **On real-time changes:** When orders, customers, products, or coupons are created or updated in WooCommerce, a webhook notification is sent to `https://fullmetrix.com/api/webhooks/ecommerce`.
-
-All communications use HTTPS and are authenticated with HMAC-SHA256 signatures. No data is sent to any third party other than the Fullmetrix service.
-
-* [Fullmetrix Terms of Service](https://fullmetrix.com/terms)
-* [Fullmetrix Privacy Policy](https://fullmetrix.com/privacy)
-
-== Privacy Policy ==
-
-This plugin connects your WooCommerce store to the Fullmetrix service ([fullmetrix.com](https://fullmetrix.com)). See the "External services" section above for full details on data transmission. See the [Fullmetrix Privacy Policy](https://fullmetrix.com/privacy) for more details.
+This plugin connects your store to Fullmetrix ([fullmetrix.com](https://fullmetrix.com)), the service that hosts your reports. Once a store administrator connects the store, store data (orders, customers, products, coupons, refunds and subscriptions) and anonymous visitor activity from the storefront are sent to Fullmetrix over HTTPS. See the [Fullmetrix Terms of Service](https://fullmetrix.com/terms) and [Privacy Policy](https://fullmetrix.com/privacy).
 
 == Upgrade Notice ==
+
+= 1.11.0 =
+Calls from Fullmetrix use a stronger signature and the previous one is refused. Update Fullmetrix-connected stores to this version.
 
 = 1.10.1 =
 Fixes the customer sync on stores with many extensions linked to customers.
