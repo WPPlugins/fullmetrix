@@ -4,7 +4,7 @@ Tags: woocommerce, woocommerce analytics, woocommerce reports, ecommerce analyti
 Requires at least: 6.2
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.11.0
+Stable tag: 1.12.0
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -119,7 +119,7 @@ Yes. Subscription revenue and recurring customers are tracked automatically alon
 
 = What external service does the plugin connect to? =
 
-The plugin connects your WooCommerce store to the Fullmetrix service at [fullmetrix.com](https://fullmetrix.com). Store data required for analytics and reporting is transmitted after a store administrator explicitly configures the connection. Review the [Fullmetrix privacy policy](https://fullmetrix.com/privacy) and [terms of service](https://fullmetrix.com/terms) before connecting your store.
+The plugin connects your WooCommerce store to the Fullmetrix service at [fullmetrix.com](https://fullmetrix.com). Store data required for analytics and reporting is transmitted after a store administrator explicitly configures the connection. A background task also downloads the Fullmetrix tracking script, checks its fingerprint and saves it in `wp-content/uploads/fullmetrix/` so it loads from your store domain. Review the [Fullmetrix privacy policy](https://fullmetrix.com/privacy) and [terms of service](https://fullmetrix.com/terms) before connecting your store.
 
 == Screenshots ==
 
@@ -135,6 +135,17 @@ The plugin connects your WooCommerce store to the Fullmetrix service at [fullmet
 10. Ask your store data questions in Claude or ChatGPT
 
 == Changelog ==
+
+= 1.12.0 =
+* Improved: the tracking script is served from your own store domain. A background task (Action Scheduler, every 10 minutes) downloads it from Fullmetrix with a 3 second timeout and a growing pause after failures, checks its SHA-256 fingerprint and origin, and saves it in `wp-content/uploads/fullmetrix/`. Nothing is added to the shopper's request.
+* Improved: when the file is missing, invalid or the folder is not writable, the store keeps loading the script from fullmetrix.com exactly as before
+* Added: Fullmetrix can switch the store back to the fullmetrix.com script remotely
+* Added: uninstalling the plugin removes the saved script and its scheduled task
+* Improved: the Fullmetrix visitor cookie is set again by your own store server, on a same-origin request to your home page, so it is kept longer by browsers that cap cookies written by scripts. Only this anonymous identifier is set, never a WordPress or WooCommerce session, and Fullmetrix can switch it off remotely.
+
+= 1.11.1 =
+* Fixed: shipping tax is included in exported order tax totals for both HPOS and legacy order storage
+* Fixed: shipping and fee lines include their own tax amounts in fast exports
 
 = 1.11.0 =
 * Security: calls from Fullmetrix are signed with the method, the exact query, a timestamp, a single-use nonce for commands and the body hash, and bound to the endpoint they target. The previous signature is refused. It can only be re-enabled from the server for an emergency, with `wp option update fullmetrix_signature_v1 1`.
